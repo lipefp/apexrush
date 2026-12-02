@@ -1,3 +1,13 @@
+# Apex Rush V12.7 — Online Rooms Alpha
+
+## Multiplayer e servidor Linux
+- Consulte [docs/ONLINE-LINUX.md](docs/ONLINE-LINUX.md) para Docker Compose, proxy reverso e execução sem Docker.
+- `docker compose up -d --build` hospeda o jogo e o WebSocket de salas no mesmo endereço. O modo `npm run cdn` continua offline/local.
+- Salas de dois pilotos, link de convite, pista validada e largada sincronizada. A física continua local; sem anticheat, colisão entre humanos, IA online ou reconexão. Não houve teste de gameplay WebGL ou de implantação no servidor externo.
+- Linux offline: `bash start-linux.sh`. Windows offline: `start-windows.bat`.
+
+---
+
 # Apex Rush V12.6 — Session Lifecycle Alpha
 
 ## Linux

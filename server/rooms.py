@@ -1,0 +1,125 @@
+"""Apex Rush online alpha: bounded, in-memory, same-origin WebSocket relay."""
+import asyncio, json, math, os, secrets, string, time
+from pathlib import Path
+from urllib.parse import urlsplit
+from aiohttp import web
+
+VERSION = '12.7'
+TRACKS = [5,5,3,3,3,2,3,3,3,3]
+COLORS = ['#e15a45','#53a6ee']
+ROOT = Path(__file__).resolve().parent.parent
+
+def now(): return int(time.time()*1000)
+def integer(x,lo,hi): return type(x) is int and lo <= x <= hi
+def number(x,lo,hi): return type(x) in (int,float) and lo <= x <= hi and math.isfinite(x)
+
+def clean_snapshot(p):
+    if not isinstance(p,dict): return None
+    bounds = {'x':(-50000,50000),'z':(-50000,50000),'h':(-100,100),'dist':(-1000,200000),'speed':(0,150),'lat':(-50000,50000),'steer':(-2,2),'throttle':(0,1),'brake':(0,1),'gear':(0,8),'comp':(0,4),'wear':(0,1),'finishTime':(0,86400),'trackLimitWarnings':(0,999),'timePenalty':(0,300),'pitT':(0,600)}
+    if any(not number(p.get(k),*b) for k,b in bounds.items()): return None
+    if any(type(p.get(k)) is not bool for k in ('hb','drs','finished')): return None
+    return {k:p[k] for k in (*bounds,'hb','drs','finished')}
+
+class Hub:
+    def __init__(self): self.rooms={}; self.sockets=set()
+    async def send(self,ws,msg):
+        if not ws.closed:
+            try: await asyncio.wait_for(ws.send_json(msg),1)
+            except (ConnectionError,RuntimeError,asyncio.TimeoutError):
+                await ws.close(code=1011)
+    async def broadcast(self,r,msg,skip=None):
+        await asyncio.gather(*(self.send(w,msg) for w in list(r['players']) if w is not skip))
+    async def state(self,r):
+        await self.broadcast(r,{'type':'room_state','room':r['code'],'track':r['track'],'laps':r['laps'],'phase':r['phase'],'players':[dict(p['info'],ready=p['ready']) for p in r['players'].values()]})
+    async def leave(self,r,ws):
+        if not r or ws not in r['players']: return
+        r['players'].pop(ws)
+        if not r['players'] or r['phase']!='lobby':
+            self.rooms.pop(r['code'],None)
+            if r['players']:
+                await self.broadcast(r,{'type':'player_left','message':'Sala encerrada: piloto desconectado.'})
+                await asyncio.gather(*(w.close(code=1000) for w in list(r['players'])))
+            return
+        for p in r['players'].values(): p['ready']=False; p['info']['role']='host';p['info']['slot']=0;p['info']['color']=COLORS[0]
+        await self.state(r)
+    async def websocket(self,request):
+        origin=request.headers.get('Origin')
+        if origin and urlsplit(origin).netloc.lower()!=request.host.lower(): raise web.HTTPForbidden(text='Origem diferente do servidor.')
+        if len(self.sockets)>=128: raise web.HTTPServiceUnavailable(text='Servidor cheio.')
+        ws=web.WebSocketResponse(heartbeat=15,max_msg_size=4096,compress=False);await ws.prepare(request);self.sockets.add(ws)
+        r=None; window=time.monotonic(); count=0; last_snapshot=0
+        async def error(message): await self.send(ws,{'type':'error','message':message})
+        try:
+            while not ws.closed:
+                try: frame=await ws.receive(timeout=90 if r else 12)
+                except asyncio.TimeoutError: break
+                if frame.type!=web.WSMsgType.TEXT: break
+                t=time.monotonic()
+                if t-window>=1: window=t; count=0
+                count+=1
+                if count>60: await ws.close(code=1008,message=b'rate limit');break
+                try: m=json.loads(frame.data)
+                except (ValueError,RecursionError): continue
+                if not isinstance(m,dict): continue
+                kind=m.get('type')
+                if kind=='ping' and number(m.get('sent'),0,1e15):
+                    await self.send(ws,{'type':'pong','sent':m['sent'],'serverAt':now()});continue
+                if kind=='join' and r is None:
+                    if m.get('version')!=VERSION: await error('Versao de rede incompatível. Use V12.7.');break
+                    track=m.get('track');laps=m.get('laps');name=m.get('name')
+                    if not integer(track,0,len(TRACKS)-1) or not integer(laps,1,10) or laps!=TRACKS[track] or not isinstance(name,str): await error('Configuração inválida.');break
+                    name=''.join(c for c in name if c.isprintable() and c not in '<>&\"\'').strip()[:24] or 'Piloto'
+                    if m.get('create') is True:
+                        if len(self.rooms)>=64: await error('Limite de salas atingido.');break
+                        code=''.join(secrets.choice(string.ascii_uppercase+string.digits) for _ in range(8))
+                        while code in self.rooms: code=''.join(secrets.choice(string.ascii_uppercase+string.digits) for _ in range(8))
+                        r={'code':code,'track':track,'laps':laps,'players':{},'phase':'lobby','startAt':0};self.rooms[code]=r
+                    else:
+                        code=m.get('room');r=self.rooms.get(code) if isinstance(code,str) else None
+                        if not r: await error('Sala não encontrada.');break
+                        if len(r['players'])>=2 or r['phase']!='lobby': await error('Sala cheia ou corrida em andamento.');break
+                        if (track,laps)!=(r['track'],r['laps']): await error('Circuito diferente. Abra o link de convite da sala.');break
+                    slot=len(r['players']);p={'info':{'id':secrets.token_hex(8),'name':name,'role':'host' if slot==0 else 'guest','slot':slot,'color':COLORS[slot],'team':m.get('team') if integer(m.get('team'),0,5) else slot},'ready':False,'finished':False};r['players'][ws]=p
+                    await self.send(ws,{'type':'welcome',**p['info'],'room':r['code'],'serverAt':now()});await self.state(r);continue
+                if not r or ws not in r['players']: continue
+                p=r['players'][ws]
+                if kind=='leave': break
+                if kind=='ready' and r['phase']=='lobby' and type(m.get('ready')) is bool:
+                    p['ready']=m['ready']
+                    if len(r['players'])==2 and all(v['ready'] for v in r['players'].values()):
+                        r['phase']='race';r['startAt']=now()+5500
+                        await self.state(r);await self.broadcast(r,{'type':'race_start','startAt':r['startAt'],'serverAt':now(),'track':r['track'],'laps':r['laps']})
+                    else: await self.state(r)
+                elif kind=='snapshot' and r['phase']=='race' and t-last_snapshot>=.035:
+                    snap=clean_snapshot(m.get('player'))
+                    if snap is None: continue
+                    last_snapshot=t
+                    if now()<r['startAt'] and (snap['speed']>1 or snap['finished']): continue
+                    p['finished']=p['finished'] or snap['finished'];snap['finished']=p['finished']
+                    await self.broadcast(r,{'type':'snapshot','player':{**snap,**p['info']},'serverAt':now()},skip=ws)
+                    if all(v['finished'] for v in r['players'].values()):
+                        r['phase']='finished';await self.broadcast(r,{'type':'race_end'})
+        finally:
+            await self.leave(r,ws);self.sockets.discard(ws);await ws.close()
+        return ws
+
+def create_app():
+    hub=Hub();app=web.Application(client_max_size=4096);app['hub']=hub
+    app.router.add_get('/ws',hub.websocket)
+    async def health(request): return web.json_response({'status':'ok','version':VERSION,'rooms':len(hub.rooms)})
+    app.router.add_get('/healthz',health)
+    root=ROOT/'dist' if (ROOT/'dist/index.html').is_file() else ROOT
+    async def static(request):
+        rel=request.match_info.get('path','') or 'index.html'
+        if any(x in ('.','..') or x.startswith('.') for x in rel.split('/')): raise web.HTTPNotFound()
+        if root==ROOT:
+            if rel.startswith(('assets/','ui-icons/')) or rel=='boot.js': rel='public/'+rel
+            if not (rel=='index.html' or rel.startswith(('src/','public/assets/','public/ui-icons/')) or rel=='public/boot.js'): raise web.HTTPNotFound()
+        f=(root/rel).resolve()
+        if not f.is_relative_to(root) or not f.is_file() or any(x.startswith('.') for x in Path(rel).parts): raise web.HTTPNotFound()
+        return web.FileResponse(f,headers={'Cache-Control':'public, max-age=3600' if '/assets/' in str(f) else 'no-cache','X-Content-Type-Options':'nosniff'})
+    app.router.add_get('/{path:.*}',static)
+    async def shutdown(app): await asyncio.gather(*(w.close(code=1001) for w in list(hub.sockets)))
+    app.on_shutdown.append(shutdown);return app
+
+if __name__=='__main__': web.run_app(create_app(),host=os.getenv('HOST','127.0.0.1'),port=int(os.getenv('PORT','4173')))
