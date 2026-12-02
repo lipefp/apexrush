@@ -1,3 +1,5 @@
+import {createCockpitArms} from "./animation/cockpit-arms.js";
+import {lightCockpit,lcdInterval,createWheelMaterials,createLcdCache} from "./render/cockpit-detail.js";
 import {coarseTerrainIndices,terrainNearDistance,createTerrainLOD} from "./track/terrain-lod.js";
 import {createRacecraft,snapshotTraffic,planRacecraft,trackGap} from "./ai/racecraft.js";
 import {inverseSteeringCurve,yawTarget,brakeBalanceLimit,createDrivingLoad,updateDrivingLoad,tyreCornerLoad,wheelCornerWear} from "./physics/driver-dynamics.js";
@@ -5,7 +7,7 @@ import {createVisualCadence,decorativeEffectsAllowed,ribbonWindow,ribbonAhead,ri
 import {newDamage,impactPlan,applyImpactPlan,damageState,drsFunctional,DAMAGE_LIMITS} from "./physics/structural-damage.js";
 import {createOwnedResources,restoreDamageVisual} from "./render/resource-lifecycle.js";
 import {createRearMirrors} from "./render/rear-mirrors.js";
-import {isLowEndIntegrated,displayInterval,distanceThreshold,prepareShaders} from "./render/cockpit-budget.js";
+import {isLowEndIntegrated,distanceThreshold,prepareShaders} from "./render/cockpit-budget.js";
 import {repairWheelGeometry} from "./render/wheel-repair.js";
 import {createPerformanceProfile} from "./render/performance-profile.js";
 import {createPitServiceVisual,servicePose} from "./animation/pit-service.js";
@@ -151,6 +153,7 @@ const performanceProfile=createPerformanceProfile({integrated:lowEndIntegrated})
 const visualCadence=createVisualCadence();
 const visualBudget={racingLineTriangles:0,racingLineFullTriangles:0,peripheralFx:false,loadFx:false};
 function decorativeFxAllowed(){return decorativeEffectsAllowed(performanceProfile.settings(perfAuto,v612Tier),perfAuto,v612Tier,quality);}
+const lcdCache=createLcdCache();
 const cockpitBudget={autoDetected:lowEndIntegrated,shaderWarmup:{status:"pending"},screenUploads:0,sourceTriangles:0,triangles:0,rearHidden:0};
 let quality = 1;                                      // 0 leve, 1 alto (pós-processamento)
 let perfAuto = false;                                  // 2 = Auto FPS, ajuste só da carga de renderização
@@ -3452,7 +3455,7 @@ function updateHUD() {
   if (car.wheel && car.wheel.visible) {
     const n = Math.round(gi.fr * 10);
     if (n !== car.ledN) { car.ledN = n; for (let i = 0; i < 10; i++) car.leds[i].material = i >= n ? MAT.ledOff : i < 4 ? MAT.ledG : i < 8 ? MAT.ledR : MAT.ledB; }
-    if (car.screenCtx && player.pitT<=0 && camMode>=1) { const nw=performance.now(),light=performanceProfile.settings(perfAuto,v612Tier).integrated; if(nw-(car.screenT||0)>=displayInterval(camMode,light)){car.screenT=nw;drawApexScreen(car);} }
+    if (car.screenCtx && player.pitT<=0 && camMode>=1) { const nw=performance.now(),light=lightCockpit(performanceProfile.settings(perfAuto,v612Tier),perfAuto); if(nw-(car.screenT||0)>=lcdInterval(camMode,light)){car.screenT=nw;drawApexScreen(car);} }
   }
 }
 function renderTower() {
@@ -4118,7 +4121,7 @@ function updateVisuals(dt) {
   if (wheelRigObj) { const ck = cockpitCfg(); wheelRigObj.pivot.position.set(ck.wheel[0], ck.wheel[1], ck.wheel[2]); wheelRigObj.pivot.scale.setScalar(ck.ws); }
   p.car.helmet.visible = !showWheel && !((CAR_MODEL === 'f1' && f1Gltf) || (CAR_MODEL === 'f26' && f26Gltf));   // o F1 já traz o piloto sentado
   { const dr = p.car.glbModel && p.car.glbModel.getObjectByName('seatedDriver'); if (dr) dr.visible = !(showWheel&&camMode===2); }   // na cockpit a câmera fica no lugar da cabeça
-  if (p.car.wheel) { p.car.wheel.visible = showWheel; p.car.wheel.rotation.z = -p.steer * 1.3; }
+  if (p.car.wheel) { p.car.wheel.visible = showWheel; p.car.wheel.rotation.z = -p.steer * 1.3; if(showWheel&&p.car.wheel===wheelRigObj?.pivot)wheelRigObj.arms.update(p.car.wheel.rotation.z); }
   const cockpitView = state !== ST.TITLE && state !== ST.FINISHED && camMode === 2;
   if (document.body.classList.contains('cockpit') !== cockpitView) document.body.classList.toggle('cockpit', cockpitView);
   // O modo anterior não pode deixar seu zoom ou offset no próximo quadro.
@@ -4340,7 +4343,9 @@ function renderFrame(rawFrameMs) {
   // Refresh shadow pass separately from the main frame. Auto keeps native chosen density.
   const shadowNow=performance.now(),profile=performanceProfile.settings(perfAuto,v612Tier),shadowPeriod=profile.shadowPeriod;
   // Only central rear connectors of the separate wheel rig, and only with the light budget in forward cockpit view.
-  const hideRear=profile.integrated&&state===ST.PLAYING&&camMode===2&&player.pitT<=0&&Math.abs(window._look?.yaw||0)<.2&&Math.abs(window._look?.pitch||0)<.15;
+  const wheelLight=lightCockpit(profile,perfAuto);
+  wheelRigObj?.materials.apply(wheelLight);
+  const hideRear=wheelLight&&state===ST.PLAYING&&camMode===2&&player.pitT<=0&&Math.abs(window._look?.yaw||0)<.2&&Math.abs(window._look?.pitch||0)<.15;
   cockpitBudget.rearHidden=0;for(const part of wheelRigObj?.rearParts||[]){part.node.visible=part.visible&&!hideRear;if(hideRear&&part.visible)cockpitBudget.rearHidden++;}
   if(renderer.shadowMap.enabled!==profile.shadows){renderer.shadowMap.enabled=profile.shadows;v612ShadowAt=-Infinity;renderer.shadowMap.needsUpdate=profile.shadows;}
   renderer.shadowMap.autoUpdate=false;
@@ -5154,6 +5159,7 @@ function wheelRig() {
   pivot.position.set(0, 0.66, 0.42); pivot.rotation.x = 0.42;     // mesma posição do volante procedural
   const face = new T.Group(); face.rotation.y = Math.PI; pivot.add(face);  // tela voltada para o piloto (-z)
   const inner = wheelGltf.scene.clone(true);
+  const materials=createWheelMaterials(inner);
   const repaired=repairWheelGeometry(inner);
   const opt=wheelGltf.asset?.extras?.apexWheelOptimization;
   window.__APEX_MODEL_DIAG.wheelRepair=repaired+(opt?.repairedVertices||0);
@@ -5174,7 +5180,8 @@ function wheelRig() {
   scr.name = 'ApexDynamicWheelDisplay';
   scr.position.set(0, hasNativeDisplay ? 0.378 : 0.47, hasNativeDisplay ? 0.058 : 0.06);
   scr.renderOrder = 80; scr.frustumCulled = false; inner.add(scr);
-  { // mãos do piloto (luvas brancas) nas empunhaduras, como na referência
+  let arms;
+  { // mãos do piloto nas empunhaduras; ombros fixos e cotovelos articulados
     let suitHex = 0xb3121a; try { const td = TEAM_DEF[selectedTeam]; suitHex = td.primary === 0x1a1a2e ? td.accent : td.primary; } catch (e) {}
     // luva escura e macacão na cor da equipe: branco puro estourava na luz e virava mancha
     const glove = new T.MeshStandardMaterial({ color: new T.Color(suitHex).multiplyScalar(0.62), roughness: 0.7 }), suit = new T.MeshStandardMaterial({ color: suitHex, roughness: 0.85 });
@@ -5188,15 +5195,11 @@ function wheelRig() {
         fg.rotation.x = Math.PI / 2; fg.position.set(-sx * 0.012, 0.02 - f * 0.011, 0.03); hand.add(fg);
       }
 
-      const arm = new T.Mesh(new T.CylinderGeometry(0.024, 0.032, 0.42, 10), suit);
-      const a = new T.Vector3(sx * 0.152, -0.03, -0.05), b = new T.Vector3(sx * 0.21, -0.2, -0.42);
-      arm.position.copy(a).add(b).multiplyScalar(0.5);
-      arm.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), b.clone().sub(a).normalize());
-      pivot.add(arm);
     }
+    arms=createCockpitArms(T,pivot,suit);
   }
   const rearParts=[];inner.traverse(node=>{if(/^Circle004_connector(?:2)?_0$/.test(node.name.replace(/\./g,'')))rearParts.push({node,visible:node.visible});});
-  wheelRigObj = { pivot, ctx: cv.getContext('2d'), tex, scr,rearParts };
+  wheelRigObj = { pivot, ctx: cv.getContext('2d'), tex, scr,rearParts,materials,arms };
   return wheelRigObj;
 }
 // Volante McLaren de alta fidelidade fornecido no handoff (Sketchfab, CC BY 4.0).
@@ -5988,7 +5991,7 @@ function prepApexModel(g) {
   return model;
 }
 // Tela do volante com os mesmos dados do HUD (posição, volta, tempo, marcha, velocidade, ERS, pneu, DRS)
-function drawApexScreen(car) {
+function drawApexScreen(car,force=false) {
   const a = car && car.screenCtx ? { ctx: car.screenCtx, tex: car.screenTex } : null;
   if (!a || !a.ctx || !a.tex) return;
 
@@ -6009,7 +6012,9 @@ function drawApexScreen(car) {
     ? Math.round(tyreTemps.reduce((sum, value) => sum + (Number(value) || 0), 0) / tyreTemps.length)
     : Math.round((Number(player.tyreTemp) || 0) * 100);
   const lapText = `${clamp(player.lap || 1, 1, LAPS)}/${LAPS}`;
-  const timeText = fmtTime(raceTime);
+  // The wheel clock displays tenths; full-precision timing stays on the main HUD.
+  const timeText = fmtTime(Math.floor(raceTime*10)/10).slice(0,-2);
+  if(!lcdCache.changed(a.tex,[gi.g,Math.round((Number(gi.fr)||0)*12),pos,speed,ers,wear,tyre.l,tyre.col,brake,bias,mapName,tyreTemp,lapText,timeText,started,player.drs,player.drsZone,player.drsElig,wheelSt.boost,player.boost,wheelSt.abs,wheelSt.tc,wheelSt.tyreT>clock,wheelSt.radioT>clock,wheelSt.box,engineMap],force))return;
 
   const roundBox = (px, py, pw, ph, radius, fill, stroke) => {
     x.beginPath();
@@ -7766,6 +7771,7 @@ function wheelAction(n) {
     case 'PNEU': wheelSt.tyreT = clock + 3; showMsg('PNEU ' + TYRE[player.comp].l.toUpperCase() + ' · ' + vida + '% de vida', 2); break;
     case 'BOX': wheelSt.box = !wheelSt.box; radio(wheelSt.box ? 'Box, box. Entre no pit nesta volta.' : 'Cancelado, fique na pista.'); break;
   }
+  if(player.car.wheel?.visible&&player.car.screenCtx)drawApexScreen(player.car,true);
 }
 window.addEventListener('keydown', e => {
   if (e.repeat || state !== ST.PLAYING || (e.target && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName))) return;
@@ -9272,7 +9278,7 @@ window.__APEX_RUSH_VERSION__ = 'V18';
 window.__apxV18WheelDisplay = {
   get canvasHeight() { return 614; },
   get buttons() { return WHEEL_BTNS.map(([name, x, y]) => ({ name, x, y })); },
-  redraw() { if (player && player.car && player.car.screenCtx) drawApexScreen(player.car); }
+  redraw() { if (player && player.car && player.car.screenCtx) drawApexScreen(player.car,true); }
 };
 console.info('[Apex Rush V18] Driver Display do volante redesenhado e sincronizado com as zonas de toque.');
 
@@ -9337,7 +9343,7 @@ console.info('[Apex Rush V18] Driver Display do volante redesenhado e sincroniza
   panel.id = 'apxV20Diag';
   panel.setAttribute('aria-label', 'Monitor técnico Apex Rush');
   panel.innerHTML = `
-    <div class="v20d-head"><div class="v20d-title">APEX RUSH · V12.4</div><div class="v20d-actions"><button type="button" data-v20="copy">COPIAR</button><button type="button" data-v20="close">FECHAR</button></div></div>
+    <div class="v20d-head"><div class="v20d-title">APEX RUSH · V12.5</div><div class="v20d-actions"><button type="button" data-v20="copy">COPIAR</button><button type="button" data-v20="close">FECHAR</button></div></div>
     <div class="v20d-grid">
       <div class="v20d-card"><div class="v20d-label">FPS médio</div><div class="v20d-value" data-v20="fps">—</div><div class="v20d-sub" data-v20="low">5% low aprox. —</div></div>
       <div class="v20d-card"><div class="v20d-label">Frame time</div><div class="v20d-value" data-v20="frame">—</div><div class="v20d-sub" data-v20="avg">média —</div></div>
@@ -9384,7 +9390,7 @@ console.info('[Apex Rush V18] Driver Display do volante redesenhado e sincroniza
     const p95 = sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] : 0;
     const gl = renderer.getContext();
     const data = {
-      version: 'V12.4 Circuit Budget Alpha',
+      version: 'V12.5 Cockpit Articulation Alpha',
       capturedAt: new Date().toISOString(),
       state: state, camera: camMode, car: CAR_MODEL,
       fpsAverage: mean ? +(1000 / mean).toFixed(1) : null,
@@ -9399,7 +9405,7 @@ console.info('[Apex Rush V18] Driver Display do volante redesenhado e sincroniza
       surfaceMaterial:surfaceMaps?"PBR-CC0":"procedural-fallback", periodicTasks: maintenance.size, simulation:{outerHz:60,physicsHz:120,ticks:simClock.ticks,droppedSeconds:+simClock.droppedSeconds.toFixed(3)}, weather:{rain:weather.rain,water:weather.water,forecast:weather.forecast()}, distanceLOD:{batches:distanceBatches?.length||0,sourceTriangles:distanceBatches?.sourceTriangles||0,triangles:distanceBatches?.triangles||0,farTriangles:distanceBatches?.farTriangles??null,farActive:ais.filter(a=>a.car._distanceActive&&a.car._distanceModel?.userData.farLOD).length,active:ais.filter(a=>a.car._distanceActive).length},
       terrainLOD:terrainLOD.report(),
       visualBudget:{...visualBudget,updates:visualCadence.report(),postTargetsAllocated:!!post.rtS},
-      structuralDamage:{...damageState(player),activeFragments:v610Fragments().length},resourceLifecycle:ownedResources.report(),rearMirrors:rearMirrors.report(),cockpitBudget:{...cockpitBudget,screenSize:wheelRigObj?[wheelRigObj.ctx.canvas.width,wheelRigObj.ctx.canvas.height]:null},benchmark: benchmark.report(),gpuTiming:gpuTimer.report(),environment:{...environmentReport},venue:{...venueReport},crewMotion:{...crewMotionReport},pitService:{...pitServiceVisual.report},
+      structuralDamage:{...damageState(player),activeFragments:v610Fragments().length},resourceLifecycle:ownedResources.report(),rearMirrors:rearMirrors.report(),cockpitBudget:{...cockpitBudget,lcd:lcdCache.report(),materials:wheelRigObj?.materials.report()||null,arms:wheelRigObj?.arms.report()||null,screenSize:wheelRigObj?[wheelRigObj.ctx.canvas.width,wheelRigObj.ctx.canvas.height]:null},benchmark: benchmark.report(),gpuTiming:gpuTimer.report(),environment:{...environmentReport},venue:{...venueReport},crewMotion:{...crewMotionReport},pitService:{...pitServiceVisual.report},
       circuit:{name:TRACKS[TRACK_IDX].n,sector:Math.floor(mod(player.s,L)/(L/3))+1,inPit:!!player.inLim,terrainTiles:scene.children.filter(o=>o.name==='TrackTerrainTile').length,ribbonBatches:scene.userData.ribbonBatches||null},
       racecraft: {drivers:ais.map(a=>({name:a.name,mode:a.racecraft?.mode,target:racers[a.racecraft?.target]?.name??null,passes:a.racecraft?.passes,completed:a.racecraft?.completed,defenses:a.racecraft?.defenses,aborts:a.racecraft?.aborts,cap:Number.isFinite(a.racecraft?.limit)?+a.racecraft.limit.toFixed(1):null}))},
       drivingDynamics: { ...player.drivingLoad, steering:player.steer, yawRate:player.yawR, brakeRequested:player.brakeDemandMeasured??0, brakeApplied:player.brakeActualMeasured??0 },
@@ -10223,6 +10229,6 @@ const mfd=createMfd(mfdRoot,{
  closeOther(){document.getElementById('v66PitCommands')?.classList.remove('open');}
 });
 const resetRaceBeforeMfd=resetRace;resetRace=function(...args){mfd.setOpen(false);window.__v66NextTyre=null;wheelSt.box=false;return resetRaceBeforeMfd(...args);};
-window.__APEX_RUSH_VERSION__='V12.4 Circuit Budget Alpha';
+window.__APEX_RUSH_VERSION__='V12.5 Cockpit Articulation Alpha';
 resetRace();showUI();window.__apxModuleComplete=true;last=performance.now();requestAnimationFrame(frame);
 /*<END>*/

@@ -1,3 +1,20 @@
+# Apex Rush V12.5 — Cockpit Articulation Alpha
+
+## Linux
+Extraia o ZIP completo em uma nova pasta. Entre em `Apex_Rush_V12_5_Cockpit_Articulation_Alpha` e execute `bash start-linux.sh` ou `npm run cdn`. Node.js LTS e internet para Three.js CDN necessários. Acesse http://localhost:4173. Para Vite local: `bash start-linux.sh dev`. Windows: `start-windows.bat`.
+
+## Cockpit
+- Novo GLB do volante: 211.359 → 167.442 triângulos (-20,8% frente à V12.4; -49,6% frente ao original de 332.248). Simplificação offline a partir do original V11.5.2; preserva as 29 malhas, 22 materiais, cinco texturas, transformações e geometria LCD, com os dois vértices inválidos corrigidos. Os detalhes das malhas simplificadas podem mudar; não houve teste visual. Ferramenta e métricas por malha: `tools/optimize-wheel-v125.py` e `docs/wheel-optimization-v125.json`.
+- Perfil GPU integrada e Auto com fallback de asfalto leve: desativa o clearcoat de dois materiais do volante, com restauração em qualidade de referência. O Auto continua podendo entrar em modo leve mesmo que a identidade da GPU seja ocultada. Não identifica a GPU física quando o navegador mascara o renderer. A ocultação de conectores traseiros permanece condicionada à vista frontal de cockpit.
+- LCD conserva tamanho 768×461 e regiões interativas. Intervalo mínimo de 160 ms no cockpit leve (90 ms no normal), 300 ms na T-Cam leve (200 ms no normal); valores visíveis iguais não provocam redraw/upload. Relógio do LCD mostra décimos; HUD principal conserva precisão de milésimos. Ações do volante forçam atualização. Sem alteração na densidade de pixels do jogo.
+- Mãos originais acompanham as empunhaduras; dois segmentos por braço, ombros fixos na referência neutra e cotovelo calculado analiticamente. Pequeno ajuste de alcance se necessário. Não é retargeting Mixamo nem piloto completo com rig; não há teste de interseções com o cockpit. A cabeça e o piloto externo permanecem como na V12.4. Não altera física, direção, FOV, IA, danos ou circuitos.
+- F10: `cockpitBudget.lcd.skipped`, `materials` (modo leve, quantidade de materiais e mudanças), `arms` (modo procedural e atualizações). `crewMotion.driver` continua identificando o piloto externo estático.
+
+## Validação
+25 scripts automatizados; 5.202 poses analíticas de braços testadas de -1,3 a +1,3 rad, cache LCD e material reversível (mock), integridade real dos índices e atributos do GLB. Cinco texturas e materiais originais binariamente/estruturalmente preservados; somente o GLB do volante mudou entre os 53 assets não JSON. O manifesto também foi atualizado. Teste HTTP local e ZIP íntegro. Não é homologação visual/WebGL nem medição de FPS. Repetir Spa no NUC com Auto FPS, cockpit e T-Cam, mesma resolução, 12 carros, clima seco; verificar luvas, cotovelos, LCD, conectores e `cockpitBudget`. Build Vite não homologado.
+
+---
+
 # Apex Rush V12.4 — Circuit Budget Alpha
 
 ## Linux
