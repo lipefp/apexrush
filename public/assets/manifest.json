@@ -1,0 +1,121 @@
+[
+  {
+    "name": "CAR_GLB_URL",
+    "path": "models/car_glb_url.glb",
+    "bytes": 885764,
+    "sha256": "c53fded26df7e18caef460cac23db7d34bbacd3687a3e322f26ece8a42bb0f34",
+    "mime": "model/gltf-binary"
+  },
+  {
+    "name": "SND_ENG_LO",
+    "path": "audio/snd_eng_lo.wav",
+    "bytes": 32272,
+    "sha256": "4508d809fd4c860a73829485c7c154fb35266af5fc4fe442ae7847076a836093",
+    "mime": "audio/wav"
+  },
+  {
+    "name": "SND_ENG_HI",
+    "path": "audio/snd_eng_hi.wav",
+    "bytes": 87396,
+    "sha256": "665a8963538238b7affcd0dcde43af164cfa5241c612dc57f381b33386f4a843",
+    "mime": "audio/wav"
+  },
+  {
+    "name": "SND_SQUEAL",
+    "path": "audio/snd_squeal.wav",
+    "bytes": 123558,
+    "sha256": "d2276b75d8342acecca359155105f522fbbc17ab309544f434a9bf2f15d0e89c",
+    "mime": "audio/wav"
+  },
+  {
+    "name": "SND_CHEER",
+    "path": "audio/snd_cheer.mp3",
+    "bytes": 49598,
+    "sha256": "a1b5f03c75f20f46c78e127d826b156ccb4769c141060b874c6618dbc9c77f32",
+    "mime": "audio/mpeg"
+  },
+  {
+    "name": "SND_CROWD",
+    "path": "audio/snd_crowd.wav",
+    "bytes": 176478,
+    "sha256": "cbf5da00dfc9bd3f8a3e298f85e1597f7fb610717d6669294c701e8dd89aa6ea",
+    "mime": "audio/wav"
+  },
+  {
+    "name": "SND_RADIO",
+    "path": "audio/snd_radio.wav",
+    "bytes": 26640,
+    "sha256": "7694b939dba28e1008924f6406e836a6397966dac5e8d89bbd012cbe9c877a85",
+    "mime": "audio/wav"
+  },
+  {
+    "name": "HELMET_URL",
+    "path": "models/helmet_url.glb",
+    "bytes": 25784,
+    "sha256": "d5b8a3f305f5d0bd90b9955e2c33a8ad99fb3e825f8b1979a0c4896833da7477",
+    "mime": "model/gltf-binary"
+  },
+  {
+    "name": "CREW2_URL",
+    "path": "models/crew2_url.glb",
+    "bytes": 577268,
+    "sha256": "802076e147302ef0be40f22531b088590446d8b1234eb7fcf6ed1fbe0e765863",
+    "mime": "model/gltf-binary"
+  },
+  {
+    "name": "KNEEL_URL",
+    "path": "models/kneel_url.glb",
+    "bytes": 106048,
+    "sha256": "5a540eda265ed7192bca685c9114a118310ff4dbe70079f5b74da60e7e96759b",
+    "mime": "model/gltf-binary"
+  },
+  {
+    "name": "F26_FALLBACK_URL",
+    "path": "models/f26_fallback_url.glb",
+    "bytes": 1937540,
+    "sha256": "a078c6290fe0bf3737b0c28a035352f652326d60f0be2626a3b434e598c3cd9f",
+    "mime": "model/gltf-binary"
+  },
+  {
+    "name": "F26_URL",
+    "path": "models/f26_url.glb",
+    "bytes": 7054872,
+    "sha256": "373f27a90f86503e9b60b7589fa477665b3d202484180ac5a7eb531d3f42eeb5",
+    "mime": "model/gltf-binary"
+  },
+  {
+    "name": "PIT_MECHANIC_URL",
+    "path": "models/pit_mechanic_url.glb",
+    "bytes": 3296684,
+    "sha256": "d1958ad33e3dc232e75d48d202ef497a296fa487aa4e79c81be03079a4ee6c56",
+    "mime": "model/gltf-binary"
+  },
+  {
+    "name": "F1_CAR_URL",
+    "path": "models/f1_car_url.glb",
+    "bytes": 2867408,
+    "sha256": "9d0896f56b816d735c92b018295ebb351aa6d0330e8c4080861e5396dcdef639",
+    "mime": "model/gltf-binary"
+  },
+  {
+    "name": "DRIVER_URL",
+    "path": "models/driver_url.glb",
+    "bytes": 176428,
+    "sha256": "b494070f15809eae8d453f3ccddcc35079a067cc7e50405a23452bf1762dd4f7",
+    "mime": "model/gltf-binary"
+  },
+  {
+    "name": "WHEEL_URL",
+    "path": "models/wheel_url.glb",
+    "bytes": 8864692,
+    "sha256": "261972900568c44ec0cbe338a3ef45b4f91ae3324cb9ffd9cf574e3c6230bbf2",
+    "mime": "model/gltf-binary"
+  },
+  {
+    "name": "WHEEL_FALLBACK_URL",
+    "path": "models/wheel_fallback_url.glb",
+    "bytes": 1579396,
+    "sha256": "1cbc393b37a30d990e4ea57173aa4a6be9b3bbce57688d501afab81837683ee6",
+    "mime": "model/gltf-binary"
+  }
+]

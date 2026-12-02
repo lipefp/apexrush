@@ -1,0 +1,47 @@
+{
+  "file": "pit-motion.glb",
+  "bytes": 623640,
+  "sha256": "7b3a2943f444d7d1977e76eaeb715afbb7ad6c41042150200bdc390a72c1ed09",
+  "clips": [
+    {
+      "name": "Walk",
+      "source": "Walking.fbx",
+      "duration": 1.03333,
+      "channels": 53,
+      "bindErrorDegrees": 0.00097,
+      "bindErrorMeters": 3.023923850209442e-08
+    },
+    {
+      "name": "Kneel",
+      "source": "Kneeling.fbx",
+      "duration": 4.66667,
+      "channels": 53,
+      "bindErrorDegrees": 0.00097,
+      "bindErrorMeters": 3.023923850209442e-08
+    },
+    {
+      "name": "Carry",
+      "source": "Carrying.fbx",
+      "duration": 10.0,
+      "channels": 53,
+      "bindErrorDegrees": 0.00097,
+      "bindErrorMeters": 3.023923850209442e-08
+    },
+    {
+      "name": "SittingIdle",
+      "source": "Sitting Idle.fbx",
+      "duration": 4.3,
+      "channels": 53,
+      "bindErrorDegrees": 0.00097,
+      "bindErrorMeters": 3.023923850209442e-08
+    },
+    {
+      "name": "Driving",
+      "source": "Driving.fbx",
+      "duration": 5.0,
+      "channels": 53,
+      "bindErrorDegrees": 0.00097,
+      "bindErrorMeters": 3.023923850209442e-08
+    }
+  ]
+}

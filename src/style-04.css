@@ -1,0 +1,86 @@
+
+  /* V5.3 · layout de corrida inspirado no handoff Nocturne/F1 broadcast. */
+  body.racing #hud{
+    left:auto!important;right:12px!important;top:12px!important;transform:none!important;
+    width:min(610px,calc(100vw - 238px))!important;max-width:calc(100vw - 238px)!important;
+    justify-content:flex-end!important;gap:3px!important;padding:0!important;
+  }
+  body.racing #hud .cell{
+    min-width:0!important;flex:1 1 0!important;padding:6px 8px!important;
+    border:1px solid rgba(210,220,245,.12)!important;border-bottom:2px solid rgba(145,132,217,.62)!important;
+    border-radius:7px!important;background:rgba(12,15,24,.70)!important;
+    backdrop-filter:blur(10px) saturate(1.08);-webkit-backdrop-filter:blur(10px) saturate(1.08);
+  }
+  body.racing #hud .lbl{font-size:7px!important;letter-spacing:.11em!important}
+  body.racing #hud .val{font-size:clamp(11px,1.25vw,16px)!important}
+  body.racing #btnPause,body.racing #apxV16HudBtn{
+    flex:0 0 auto!important;height:34px!important;min-width:34px!important;padding:0 8px!important;
+    border:1px solid rgba(210,220,245,.15)!important;border-radius:7px!important;
+    background:rgba(12,15,24,.82)!important;backdrop-filter:blur(10px);
+  }
+  body.racing #tower{
+    left:12px!important;right:auto!important;top:62px!important;max-width:198px!important;max-height:190px!important;
+    border:1px solid rgba(210,220,245,.12)!important;border-radius:8px!important;overflow:hidden;
+    background:rgba(12,15,24,.58)!important;box-shadow:0 8px 22px rgba(0,0,0,.18);
+  }
+  body.racing #tower .row{min-width:0!important;padding:4px 7px!important;background:rgba(12,15,24,.62)!important}
+  body.racing #tower .n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  body.racing #map{
+    left:12px!important;right:auto!important;top:auto!important;bottom:12px!important;
+    width:clamp(86px,9vw,112px)!important;height:clamp(86px,9vw,112px)!important;
+    border:1px solid rgba(210,220,245,.14)!important;border-radius:9px!important;opacity:.9;
+    background:rgba(12,15,24,.64)!important;backdrop-filter:blur(9px);
+  }
+  body.racing #dash{
+    left:50%!important;right:auto!important;bottom:10px!important;
+    transform:translateX(-50%) scale(.78)!important;transform-origin:bottom center!important;
+  }
+  body.racing #radio{
+    left:12px!important;right:auto!important;bottom:clamp(112px,16vh,150px)!important;
+    max-width:min(240px,35vw)!important;background:rgba(12,15,24,.72)!important;
+    backdrop-filter:blur(9px);border-left-color:#9184d9!important;
+  }
+  body.racing #tyrePanel{right:12px!important;left:auto!important;top:auto!important;bottom:12px!important}
+  body.racing #apxRaceControlHud{right:12px!important;top:58px!important;max-width:min(220px,34vw)}
+
+  /* Cockpit: a tabela fica à esquerda, tempos no alto à direita e mapa no canto inferior.
+     O dashboard HTML é ocultado pelo preset equilibrado: os dados já estão no volante 3D. */
+  body.cockpit #hud{width:min(610px,calc(100vw - 238px))!important;max-width:calc(100vw - 238px)!important}
+  body.cockpit #tower{top:62px!important;left:12px!important}
+  body.cockpit #map{left:12px!important;bottom:12px!important}
+  body.cockpit #dash{bottom:8px!important;transform:translateX(-50%) scale(.68)!important}
+  body.cockpit #radio{left:12px!important;bottom:clamp(112px,16vh,150px)!important}
+  body.cockpit #apxRaceControlHud{right:12px!important;top:60px!important}
+
+  @media(max-width:900px){
+    body.racing #hud{right:7px!important;top:7px!important;width:calc(100vw - 164px)!important;max-width:calc(100vw - 164px)!important;gap:2px!important}
+    body.racing #hud .cell{padding:5px 4px!important}
+    body.racing #hud .lbl{font-size:6px!important}
+    body.racing #hud .val{font-size:11px!important}
+    body.racing #tower{left:7px!important;top:48px!important;max-width:145px!important;max-height:145px!important}
+    body.racing #map{left:7px!important;bottom:7px!important;width:78px!important;height:78px!important}
+    body.racing #dash{bottom:6px!important;transform:translateX(-50%) scale(.62)!important}
+    body.racing #radio{left:7px!important;bottom:88px!important;max-width:46vw!important;font-size:10px!important}
+    body.racing #tyrePanel{right:7px!important;bottom:7px!important;transform:scale(.78);transform-origin:bottom right}
+    body.racing #apxRaceControlHud{right:7px!important;top:45px!important;max-width:38vw}
+    body.cockpit #hud{right:7px!important;top:7px!important;width:calc(100vw - 164px)!important;max-width:calc(100vw - 164px)!important}
+    body.cockpit #tower{left:7px!important;top:48px!important;max-width:145px!important}
+    body.cockpit #map{left:7px!important;bottom:7px!important;width:78px!important;height:78px!important}
+    body.cockpit #dash{bottom:6px!important;transform:translateX(-50%) scale(.54)!important}
+    body.cockpit #radio{left:7px!important;bottom:88px!important}
+  }
+  @media(max-width:520px){
+    body.racing #hud{width:calc(100vw - 132px)!important;max-width:calc(100vw - 132px)!important;right:5px!important;top:5px!important}
+    body.racing #hud .cell{padding:4px 2px!important}
+    body.racing #hud .lbl{font-size:5px!important;letter-spacing:.02em!important}
+    body.racing #hud .val{font-size:9px!important}
+    body.racing #btnPause,body.racing #apxV16HudBtn{height:26px!important;min-width:24px!important;padding:0 4px!important;font-size:7px!important}
+    body.racing #tower{left:5px!important;top:39px!important;max-width:120px!important}
+    body.racing #map{left:5px!important;bottom:5px!important;width:64px!important;height:64px!important}
+    body.racing #dash{transform:translateX(-50%) scale(.50)!important;bottom:4px!important}
+    body.racing #radio{left:5px!important;bottom:74px!important;max-width:44vw!important}
+    body.racing #tyrePanel{transform:scale(.64);right:5px!important;bottom:5px!important}
+    body.racing #apxRaceControlHud{right:5px!important;top:36px!important;transform:scale(.76);transform-origin:top right}
+    body.cockpit #dash{transform:translateX(-50%) scale(.46)!important}
+  }
+  body.apxOn #apxNetLauncher{display:none!important}

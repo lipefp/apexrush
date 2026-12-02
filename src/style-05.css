@@ -1,0 +1,45 @@
+
+/* V5.9 — interface adaptada do handoff Claude Design; escopo exclusivo de menus. */
+#apx{--ac:#00e5ff;--violet:#9b5cff;font-family:'Arial Narrow',system-ui,sans-serif;background:linear-gradient(110deg,rgba(7,7,13,.96),rgba(12,10,24,.78) 58%,rgba(5,5,10,.38));}
+#apx .gl{width:100%;max-width:none;background:linear-gradient(180deg,transparent 55%,rgba(5,5,10,.85)),radial-gradient(ellipse at 70% 56%,rgba(0,229,255,.11),transparent 45%);pointer-events:none}
+#apx .gt{background:linear-gradient(#08080fee,transparent)}
+#apxNav{padding:20px clamp(16px,4vw,64px);gap:clamp(12px,2vw,28px);border-bottom:1px solid #00e5ff33;background:#090912b0}
+#apxNav .apxLogo{font-weight:800;text-transform:uppercase;letter-spacing:.2em;color:#eafaff;white-space:nowrap}
+#apxNav .apxLogo i{background:linear-gradient(135deg,#00e5ff,#9b5cff);box-shadow:0 0 16px #00e5ff88}
+#apxNav button{color:#a9b4c8;text-transform:uppercase;font-size:12px;letter-spacing:.1em;font-weight:700}
+#apxNav button.on,#apxNav button:hover{color:#00e5ff;box-shadow:inset 0 -2px #00e5ff}
+#apxPanel{left:clamp(16px,4vw,64px);right:clamp(16px,4vw,64px);width:auto;top:90px;bottom:24px;padding:16px 4px 16px;gap:15px;overscroll-behavior:contain;touch-action:pan-y}
+#apx .k{color:#00e5ff;letter-spacing:.35em;font-weight:700}
+#apx .h1,#apx .h2{font-family:'Arial Narrow',Impact,system-ui,sans-serif;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:#f2f6ff}
+#apx .h1{font-style:italic;font-size:clamp(56px,10vw,146px);text-shadow:0 0 40px #9b5cff55;line-height:.95}
+#apx .h2{font-size:clamp(28px,4vw,54px)}
+#apx .desc{max-width:680px;color:#a9b4c8}
+#apx .mbtn,#apx .obtn{background:#111320db;border:1px solid #394257;border-radius:0;color:#e9f4ff;text-transform:uppercase;letter-spacing:.12em;font-weight:700;min-height:42px}
+#apx .mbtn.acc,#apx .obtn:not(.n){color:#eaffff;border-color:#00e5ff;background:linear-gradient(100deg,#00e5ff26,#9b5cff25);clip-path:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,10px 100%,0 calc(100% - 10px))}
+#apx .mbtn:hover,#apx .obtn:hover{background:#00e5ff33;border-color:#00e5ff;color:white}
+#apx .card,#apx .panel{background:linear-gradient(155deg,#181a2aee,#090b14ee);border:1px solid #34394b;border-radius:0;box-shadow:none}
+#apx .card.sel{border-color:var(--team,#00e5ff)!important;box-shadow:inset 0 0 24px color-mix(in srgb,var(--team,#00e5ff) 18%,transparent)}
+#apx .chip{background:#171a2a;border:1px solid #33394b;border-radius:0;color:#c9d4e7}
+#apx .chip.a{border-color:#00e5ff66;color:#00e5ff}
+#apx .seg{border-color:#34394b;border-radius:0}#apx .seg button.on{color:#00e5ff;background:#00e5ff19;box-shadow:inset 0 -2px #00e5ff}
+#apx .apb i{background:linear-gradient(90deg,#00e5ff,#9b5cff)}#apx input[type=range]{accent-color:#00e5ff}
+#apx .rr.me{background:#00e5ff18}#apx .tog.on i{background:#00e5ff33;box-shadow:inset 0 0 0 1px #00e5ff}
+#apx[data-page=menu] .gl{background:linear-gradient(180deg,#08081033,transparent 40%,#05050ae6),radial-gradient(ellipse at 50% 65%,#ff963a35,transparent 55%)}
+#apx[data-page=menu] #apxPanel{align-items:center;justify-content:center;text-align:center;gap:20px}
+#apx[data-page=menu] .mlist{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:min(850px,100%);gap:10px;margin-top:8px}
+#apx[data-page=menu] .mlist .mbtn:first-child{grid-column:1/-1;justify-content:center;gap:20px;font-size:clamp(22px,3vw,34px);padding:20px;letter-spacing:.4em}
+#apx[data-page=menu] .chips{justify-content:center}
+#apx[data-page=teams] .clist{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+#apx[data-page=teams] .card{min-height:260px;border-top:3px solid var(--team);padding:18px}
+#apx[data-page=teams] .card svg.apx59car{width:100%;height:92px;flex:none}
+#apx[data-page=garage] #apxPanel{right: max(30vw,16px);max-width:900px;background:linear-gradient(90deg,#080a12d9,transparent);padding:20px}
+#apx[data-page=results] #apxPanel{max-width:1000px;margin:auto}
+#apx[data-page=settings] .sets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+#pause.screen,#remapScreen.screen{background:linear-gradient(110deg,#07070deb,#141226d9)!important;backdrop-filter:blur(12px);color:#effaff}
+#pause h2,#remapScreen h2{font-family:Impact,'Arial Narrow',sans-serif!important;font-weight:700!important;font-size:clamp(38px,6vw,80px)!important;letter-spacing:.14em!important;text-transform:uppercase;color:#effaff;text-shadow:0 0 24px #9b5cff55}
+#pause .btn,#remapScreen .btn{border:1px solid #00e5ff!important;color:#e6fbff!important;background:linear-gradient(100deg,#00e5ff20,#9b5cff20)!important;border-radius:0!important;text-transform:uppercase!important;letter-spacing:.15em!important;min-height:44px}
+#pause .btn.ghost{border-color:#41495d!important;background:#101320!important}#pause .btn:hover,#remapScreen .btn:hover{background:#00e5ff33!important}
+#pause .apxV58CamOptions{border-color:#00e5ff55;border-radius:0;background:#101320}#pause .apxV58CamTitle{color:#00e5ff}
+#pause .apxV58CamButtons button.v58Active{border-color:#00e5ff;background:#00e5ff26}
+@media(max-width:900px){#apxPanel{top:76px;left:12px;right:12px}#apx[data-page=teams] .clist{grid-template-columns:repeat(2,minmax(0,1fr))}#apx[data-page=garage] #apxPanel{right:12px}#apx[data-page=menu] .mlist{grid-template-columns:repeat(2,minmax(0,1fr))}#apx[data-page=menu] #apxPanel{justify-content:safe center}#apx[data-page=settings] .sets{grid-template-columns:1fr}}
+@media(max-width:520px){#apx[data-page=teams] .clist{grid-template-columns:1fr}#apxNav{gap:12px;padding:12px}#apx .rh,#apx .rr{grid-template-columns:26px minmax(0,1fr) 75px 28px;gap:5px;font-size:11px}}

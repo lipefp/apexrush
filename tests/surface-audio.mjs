@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import crypto from 'node:crypto';
+import {loadSurfaceMaps} from '../src/track/material-assets.js';
+import {createEffects,EFFECTS,impactBand} from '../src/audio/effects.js';
+const m=JSON.parse(fs.readFileSync('public/assets/surface-audio-manifest.json','utf8'));
+assert.equal(m.length,17);
+for(const a of m){const b=fs.readFileSync('public/assets/'+a.path);assert.equal(b.length,a.bytes);assert.equal(crypto.createHash('sha256').update(b).digest('hex'),a.sha256);assert.equal(b.subarray(0,a.path.endsWith('.jpg')?2:4).toString('hex'),a.path.endsWith('.jpg')?'ffd8':'4f676753');}
+assert(m.reduce((a,b)=>a+b.bytes,0)<350000);
+let disposed=0;
+const THREE={TextureLoader:class{async loadAsync(){return {dispose(){disposed++}}}},SRGBColorSpace:'srgb',NoColorSpace:'',RepeatWrapping:1,ClampToEdgeWrapping:2};
+const maps=await loadSurfaceMaps(THREE,'http://example.test/',16);
+assert.equal(maps.track[0].colorSpace,'srgb');assert.equal(maps.track[1].colorSpace,'');assert.equal(maps.pit[0].wrapS,1);assert.equal(maps.track[0].wrapS,2);assert.equal(maps.track[2].anisotropy,4);
+let i=0;const broken={...THREE,TextureLoader:class{async loadAsync(){if(++i===3)throw Error('test');return {dispose(){disposed++}}}}};
+assert.equal(await loadSurfaceMaps(broken,'http://example.test/',4),null);assert.equal(disposed,5);
+assert.deepEqual([impactBand(.1),impactBand(.4),impactBand(.6)],['light','medium','heavy']);
+const sources=[];const ctx={state:'running',currentTime:0,async decodeAudioData(b){return b},createBufferSource(){const s={playbackRate:{},connect(){},disconnect(){},start(){sources.push(this)}};return s},createGain(){return {gain:{},connect(){},disconnect(){}}}};
+const fetcher=async()=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(1)});
+const bank=createEffects(ctx,{},'http://example.test/',{fetcher,maxVoices:2,random:()=>.5});await bank.ready;assert.equal(bank.report().loaded,11);assert.equal(bank.report().status,'ready');assert(bank.play('click'));assert(bank.play('click'));assert.equal(sources.length,1);assert(bank.play('heavy'));assert(bank.play('break'));assert.equal(sources.length,2);sources[0].onended();ctx.currentTime=1;assert(bank.play('break'));assert.equal(sources.length,3);assert.equal(bank.report().active,2);
+const none=createEffects(ctx,{},'http://example.test/',{fetcher:async()=>({ok:false})});await none.ready;assert.equal(none.report().status,'unavailable');assert.equal(none.play('heavy'),false);
+console.log('OK: 17 novos arquivos, cores PBR, fallback e descarte, seleção de impacto, cooldown, limite de vozes e falha de áudio (mocks).');

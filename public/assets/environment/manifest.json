@@ -1,0 +1,32 @@
+[
+  {
+    "file": "barrierRed.glb",
+    "bytes": 3692,
+    "sha256": "4442e29ef3e8a6d4f320a97474a23597623a89fb7d5529bd6b543bbb05766355"
+  },
+  {
+    "file": "barrierWhite.glb",
+    "bytes": 3700,
+    "sha256": "5fec7575c28709937be73f1872969a0441dd0004f3d8470d13ccbe35859dfeea"
+  },
+  {
+    "file": "belfast_farmhouse_512.hdr",
+    "bytes": 397715,
+    "sha256": "46a9e9f5127d3cdc6b9fb044cee02cfa6ebcea1e91f29f254b5d5b26eea0be32"
+  },
+  {
+    "file": "grandStandCovered.glb",
+    "bytes": 17904,
+    "sha256": "b8de8cd6ed74ec976b5ff50d1f5c0f8f37a6e6ab0271b557ead6844b99949e00"
+  },
+  {
+    "file": "pinetrees.glb",
+    "bytes": 1343912,
+    "sha256": "d6ea45e4ad5f30d0fc420abd26070c39b0b0abc1614b7d7179b8d1d5f62cda92"
+  },
+  {
+    "file": "rail.glb",
+    "bytes": 7096,
+    "sha256": "09160cdcb56c593b89069013da7e2610ee08a41199860d4c2e04a13d5d72d8ec"
+  }
+]

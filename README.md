@@ -1,98 +1,80 @@
-# Apex Rush
+# Apex Rush V11.5 — Pit Service Alpha
 
-Jogo de corrida de Fórmula 1 em 3D que roda no navegador, feito com HTML, CSS, JavaScript e [Three.js](https://threejs.org/).
+- Sequência visual de serviço sincronizada ao relógio do solver (3/7/12 s): aproximação, retirada, preparação, instalação, conferência e liberação. Retirada de pneus, aros e porcas do F26, com discos de freio e pinças permanecendo no carro. Reposição usa clones das peças originais com geometria/material compartilhados; não altera a física, nem o composto real antes do término da parada.
+- Asas dianteira/traseira com dano acima de 5% recebem substituição visual, inclusive quando já desprendidas. O clone recupera as transformações e visibilidade dos componentes armazenadas pelo sistema de danos. Reparo mecânico continua no fim do pit stop, como anteriormente. Não simula mãos com IK, operação de macacos, mudança de altura do carro ou encaixe exato das ferramentas. A cor do composto continua indicada pelo HUD; os slicks do F26 não possuem faixas coloridas no modelo atual.
+- Mecânicos orientados pelo centro das rodas modulares e posicionados pela altura do terreno. Overlay informa a fase. `F10 → pitService` mostra estado, rodas removidas/instaladas visualmente, asas em reparo, serviços concluídos e fallback. Não cria novos timers, rAF ou recursos binários; clones temporários são removidos ao finalizar, reiniciar ou abandonar a sessão. Modelos sem o rig modular usam a parada anterior.
+- Testes: todos os anteriores e 20 ciclos de criação/limpeza com scene graph simulado; integridade de todos os assets. Gameplay real, ajuste fino de encaixe das peças e desempenho nos boxes ainda pendentes.
+- Linux: `npm run cdn` (http://localhost:4173) ou `npm install` / `npm run dev`. Windows: `start-windows.bat`.
 
-**Jogar no navegador:** https://lipefp.github.io/apexrush/
+## Histórico V11.4 e anterior
 
-![Menu do Apex Rush](docs/images/menu.jpg)
+- Cinco animações FBX do usuário convertidas offline para um GLB sem malha nem texturas (624 KB), 53 canais por clip, 52 ossos com compatibilidade verificada com o Y Bot existente. Pre/post-rotations FBX, conversão cm→m e continuidade dos quaternions preservadas. Deslocamento horizontal da raiz removido.
+- Pit stop: quatro mecânicos animados nas rodas e dois auxiliares com pneu; aproximação, serviço e saída visuais em função do tempo de parada existente. Ferramenta e pneu acompanham mãos por amostragem. Dois mecânicos estáticos do macaco continuam. Sem mudar tempo de serviço, troca de composto, danos, física, volante, piloto estático, ou controles. Não há IK, sincronização exata da pistola com a porca, troca física das rodas ou animação de reparo da asa.
+- Atualização das animações apenas durante a parada, no loop principal, até 30 Hz. Fallback para clips antigos caso o novo GLB falhe ou tenha bindings incompatíveis. F10: `crewMotion` mostra clips reconhecidos, status, papéis animados e fase.
+- Driving e SittingIdle incluídos na biblioteca, mas não vinculados ao piloto atual (modelo reparado sem skin). KayKit/RPG/industrial duplicado não incluídos. A licença dos FBX não acompanha o envio: confirmar origem e autorização antes de publicação/redistribuição comercial.
+- Testes: integridade binária, correspondência dos ossos, tempos, quaternions e fases, além de testes anteriores. Gameplay WebGL e alinhamento visual de mãos/props ainda precisam de validação. Não é beta homologada.
+- Linux: `npm run cdn`, http://localhost:4173, ou `npm install` / `npm run dev`. Windows: `start-windows.bat`.
 
-**Versão atual:** V40 (Desgaste individual dos pneus). O jogo está em desenvolvimento e homologação; ainda não é uma release final.
+## Histórico V11.3 e anterior
 
-## Recursos
+Integração dos assets ambientais enviados pelo usuário, sobre V11.1. O objetivo é melhorar leitura e aparência sem alterar a física, pista, controles, resolução dinâmica, danos ou interface.
 
-- Corrida contra 11 carros controlados pela IA, com classificação (Q1, Q2 e Q3) definindo o grid.
-- Dez circuitos: dois fictícios e oito com traçado real (Xangai, Interlagos, Monza, Spa-Francorchamps, Silverstone, Red Bull Ring, Zandvoort e Montreal).
-- Pneus macio, médio, duro, intermediário e de chuva, com temperatura e desgaste individuais em cada uma das quatro rodas e faixa colorida do composto.
-- Câmbio automático de 8 marchas com troca manual, discos de freio que esquentam e marcas de travamento.
-- Pit stop com pitlane, limitador de velocidade e equipe de box animada.
-- DRS, ERS, dano na asa dianteira, safety car e clima variável.
-- Câmeras de perseguição, T-cam e cockpit, com HUD configurável por câmera.
-- Campeonato com pontuação da F1 e tabela de pilotos e equipes.
-- Monitor técnico de desempenho (`F10`).
+- Racing Kit 1.2 (Kenney, licença CC0 incluída): arquibancadas cobertas com seis módulos de 10 m por localização segura; guard rails e barreiras alternadas em pequenos trechos testados geometricamente. Muros originais e colisões preservados. Fallback procedural quando o asset falha ou o terreno não permite a instalação.
+- PinetreeGroup: três variantes de árvore individuais, em substituição a até 32 árvores procedurais nos perfis alpinos (Serra Técnica, Spa e Red Bull Ring). Instâncias por célula, sem sombras projetadas. O atlas RGB não precisa de alpha blend. A licença do GLB não acompanha o envio: confirmar autoria e autorização antes de publicar ou redistribuir comercialmente.
+- Belfast Farmhouse: EXR convertido offline para Radiance HDR 512×256 com ganho 2x e limite de intensidade de 100 para controlar reflexos junto da luz direta. PMREM criado uma vez no carregamento. HDR para dia predominantemente seco e showroom; fallback procedural à noite, ao pôr do sol e em pista molhada. Não substitui o céu do circuito. Confirmar a licença do EXR original antes de publicação.
+- F10: `environment` indica modo HDR, quantidades de módulos, árvores e triângulos de assets e falhas de carregamento. Contagem de triângulos é de instâncias ambientais, não do que está visível no frame. Sem novo loop de animação ou alteração no solver.
+- `npm test`: testes estáticos e unitários. A integração visual, a carga real de GPU e os FPS ainda dependem de gameplay; não é beta homologada.
 
-## Controles
+## Iniciar
 
-| Ação | Teclas |
-|---|---|
-| Acelerar | `W` ou `↑` |
-| Frear e ré | `S` ou `↓` |
-| Esterçar | `A` / `D` ou `←` / `→` |
-| Subir / reduzir marcha | `Q` / `E` (câmbio automático com intervenção manual) |
-| Boost (segurar) | `Espaço` |
-| DRS | `F` |
-| Mapa do motor (MGU-K) | `Z` |
-| Chamar o box | `X` |
-| Câmera | `C` |
-| Telemetria | `V` |
-| Freio de mão | `Shift` |
-| Pausa | `P` |
-| Som liga/desliga | `M` |
-| Iniciar / reiniciar corrida (menu e resultado) | `R` ou `Enter` |
-| Monitor técnico | `F10` |
+Linux: `npm run cdn` e abra http://localhost:4173; ou `npm install` seguido de `npm run dev`. Windows: `start-windows.bat` ou `npm.cmd install` e `npm.cmd run dev`.
 
-As teclas podem ser trocadas em Configurações → Controles.
+## Histórico anterior
 
-Também aceita gamepad e controles por toque.
+### V11.1 — Surface & Audio Alpha
 
-## Executar localmente
+V11.1 adiciona materiais CC0 fornecidos pelo usuário e efeitos sonoros selecionados. Veja `docs/ASSET-CREDITS-V11.1.md`. Mapas PBR carregam antes da cena; fallback procedural em caso de falha. O F10 informa `surfaceMaterial` e `audio.effects`. Sem alteração na física ou geometria dos circuitos. Sons de impacto são aproximações de metal/placa, não gravações de colisões de monopostos. Sem novo loop.
 
-O jogo usa módulos ES e import maps, então precisa ser servido por HTTP (abrir o arquivo direto como `file://` não funciona).
+Entrega V11.0 consolidada após V10.6. **Não é beta homologada**: a física, UI, paddock, garagem, MFD, rádio, resultados e campeonato da V10.6 são preservados; o foco é render e assets. Histórico anterior em `docs/CHANGELOG-through-V10.6.md`.
 
-```bash
-python3 -m http.server 8080
+## Windows
+
+Extraia a pasta completa e execute `start-windows.bat` (Node.js LTS instalado). O script entra na pasta correta, instala dependências se necessário e inicia Vite com abertura do navegador. Alternativa manual, no diretório de `package.json`:
+
+```powershell
+npm.cmd install
+npm.cmd run dev
 ```
 
-Depois abra `http://localhost:8080`.
+Ou `npm.cmd run cdn` para o servidor de desenvolvimento sem instalação npm, com Internet para carregar Three.js. Não abra index.html diretamente. Use uma pasta nova para não misturar versões.
 
-## Organização
+## V10.7–11.0: alterações reais
 
-```text
-index.html             Jogo completo (V40)
-assets/                Modelos, áudio e texturas extraídos no futuro
-docs/                  Histórico de versões, auditoria, processo e plano de deploy
-deploy/                Preparação para hospedagem
-scripts/               Validação local
-```
+- **Circuitos:** mapas procedurais de normal e rugosidade em 512×256; normal suave, albedo existente com marcas de borracha, rugosidade progressiva no molhado e material dielétrico. Textura procedural de concreto das barreiras, paletas de zebras/escape/muros por família de circuito. Remove a segunda faixa branca redundante que não acompanhava a elevação. Normais das faixas recalculadas após ajuste do relevo. Funde faixas opacas estáticas com material e atributos idênticos, preservando cada vértice. O terreno permanece dividido em setores. Não altera traçado, elevação física, aderência nem limites de pista.
+- **Assets:** F26: 15.100.680 → 7.054.872 bytes, dois mapas de carbono 4096² reduzidos para 2048² (normal renormalizado); os buffers geométricos e metadados do modelo original são iguais. Volante: 10.858.156 → 8.864.692 bytes, 996.744 índices de uint32 para uint16; todos os valores de índice, atributos geométricos e texturas preservados. Outros 15 arquivos binários idênticos. Total 37.907.098 → 27.867.826 bytes (redução de cerca de 26,5%). As texturas continuam PNG; não é Meshopt/KTX2. Script de preparação offline em `tools/optimize-assets.py` (Pillow, NumPy; opcional, não necessário para jogar) e manifesto atualizado.
+- **LOD:** batches distantes agora indexados, com redução por agrupamento espacial de vértices por malha/material/normal/UV, sem alterar o modelo modular próximo. Limite mais baixo no Auto, com histerese; carros danificados mantêm a representação detalhada. Preparação uma vez por carregamento, compartilhada entre adversários, em etapas cedendo a thread ao navegador. Não é decimação offline nem simplificação por erro quadrático. O teste de primitivas em escala aproximada 6x mede 76.128 → 58.285 triângulos; a contagem do modelo já preparado no jogo pode ser diferente e aparece em F10.
+- **Diagnóstico:** `gpuTiming` em F10 mede GPU com EXT_disjoint_timer_query_webgl2 quando disponível, de forma assíncrona, um quadro a cada dez, até quatro consultas pendentes. Valores nulos se indisponível; não equivale a FPS ou ao tempo de CPU do render. Histórico reiniciado por sessão. `distanceLOD` expõe triângulos antes/depois e `circuit.ribbonBatches` expõe contagem antes/depois. Sem novos loops de animação. Evita recriar o mesmo modelo F26 ativo quando selecionado novamente.
+- **Preservado:** passo fixo 60/120 Hz, controles, HUD de transmissão, MFD, volante, danos, clima gradual, câmera, seis equipes, mapa e circuitos existentes. Nenhuma alteração no solver, nenhuma redução adaptativa de resolução. A configuração prévia de densidade de pixels por dispositivo permanece.
 
-Hoje o `index.html` concentra o jogo inteiro, com modelos e sons embutidos. A separação em módulos e arquivos de assets está no [roadmap](ROADMAP.md) e será feita aos poucos, com testes de regressão.
+## Testes e limites
 
-## Validação
+`npm test` — testes anteriores e novos de textura, agrupamento estático, LOD (dados do GLB em escala aproximada), temporizador GPU (mock) e integridade do manifesto. Comparação binária com a V10.6 confirma a integridade geométrica e os 15 assets inalterados. Servidor HTTP local testado. Não foi possível instalar dependências npm neste ambiente (DNS indisponível); build Vite e gameplay integrado não foram executados. Não há números reais de FPS desta versão.
 
-O GitHub Actions confere a sintaxe dos scripts a cada push. Para rodar a mesma checagem localmente:
+O jogo ainda tem o monólito legado, sem descarte completo de cena, sem compressão Meshopt/Draco/KTX2, sem HDR externo, novos modelos profissionais de cenário, retrovisores funcionais ou multiplayer autoritativo. A meta de 10 MB de assets ainda não foi alcançada. Não confundir a numeração V11 com certificação de beta. A iluminação e os circuitos foram refinados proceduralmente, não reconstruídos como réplicas reais.
 
-```bash
-python3 scripts/validate-inline-js.py
-```
+## Protocolo de validação — Ryzen 5 5600GT integrado / 16 GB
 
-A checagem cobre sintaxe JavaScript. Física, áudio, WebGL e desempenho são testados no navegador, seguindo o [checklist de release](docs/RELEASE_CHECKLIST.md).
+1. Compare V10.6 e V11.0 em mesmo navegador, circuito, câmera cockpit, 12 carros, clima seco, escala de 100% e mesma janela. Use qualidade Auto; não altere opções entre as medições. Rode pelo menos duas voltas e inclua a largada.
+2. F10 → COPIAR: compare `benchmark.current` (P95, P99, picos >25 ms, por setor), `render`, `gpuTiming`, `distanceLOD`. Não compare FPS instantâneo com média de sessão. Repita em chuva.
+3. Faça 20 reinícios sem recarregar a página e exporte relatório; compare geometrias/texturas por sessão. A troca de pista ainda usa reload. Inspecione o desgaste, contato dos pneus, quebra de asa, reparo, troca de equipe e cockpit.
+4. Verifique aspecto visual das texturas e LOD dos adversários, zebras, bordas, asfalto molhado, clima, MFD e HUD. Se houver pop de LOD ou queda de qualidade, informe pista, câmera e F10.
 
-## Estado e problemas conhecidos
+Metas de homologação: 60 FPS consistentes em condições reproduzíveis, P95 próximo ou abaixo de 16,67 ms, redução de picos de frame time e ausência de crescimento contínuo de recursos após reinícios. Não são resultados já medidos.
 
-Os problemas abertos estão nas [Issues](https://github.com/lipefp/apexrush/issues). A auditoria da V20, que originou as correções da V21 e da V24, está em [`docs/AUDITORIA_V20.md`](docs/AUDITORIA_V20.md) e [`docs/REVISAO_INDEPENDENTE_V20.md`](docs/REVISAO_INDEPENDENTE_V20.md).
-
-## Fluxo de desenvolvimento
-
-- `main`: última versão estável.
-- `develop`: integração das próximas mudanças.
-- `feature/<assunto>`: mudanças isoladas.
-- Tags `vX.Y.Z`: versões arquivadas. O histórico de cada uma está em [`docs/VERSION_HISTORY.md`](docs/VERSION_HISTORY.md).
-
-Detalhes em [`docs/DEVELOPMENT_WORKFLOW.md`](docs/DEVELOPMENT_WORKFLOW.md).
-
-## Créditos
-
-Modelos, sons e traçados de terceiros estão listados em [`CREDITS.md`](CREDITS.md).
-
-## Direitos
-
-© 2026 Felipe Diniz. Todos os direitos reservados. O código está público para consulta, mas não há licença de uso, cópia ou redistribuição. Os recursos de terceiros seguem as licenças dos seus autores.
+## V11.3 — Novos recursos de cenário
+- 7 GLBs novos, 896.256 bytes de modelos e texturas. Plantas Nobiax CC0 (OBJ convertido para GLB com alpha MASK); palmeiras substituem parte da vegetação de Atlântico, arbustos complementam Interlagos, máximo 24 por pista.
+- Construções industriais Kenney CC0: três elementos de serviço possíveis em circuitos urbanos e Interlagos, condicionados a afastamento e inclinação do terreno.
+- Caixa de ferramentas e chave Devil’s Work.shop no showroom das seis equipes, instanciadas e com escala limitada à bancada.
+- Mantidos os personagens atuais: RPG não combina com automobilismo, piloto de aviação em .blend sem licença explícita, characterRIGGED.glb tem 1 skin e zero animações, licença não fornecida. Nenhum desses três pacotes é distribuído.
+- F10 inclui `venue`: contagem de plantas, construções, ferramentas, triângulos e falhas. Sem alterações na física, resolução ou loop principal.
+- Validação: testes locais de integridade e lógica, sem validação visual de gameplay ou FPS.

@@ -1,0 +1,37 @@
+[
+  {
+    "file": "building-k.glb",
+    "bytes": 77516,
+    "sha256": "e84a08e959b1cdf1d3cbf18bf7e1dcdac287878bf63514f315eed144d39b9d60"
+  },
+  {
+    "file": "building-s.glb",
+    "bytes": 93232,
+    "sha256": "3901592d24023299bee125c3b22fba5d4b4b9d1e1db9a838cd381266083a5eeb"
+  },
+  {
+    "file": "palm.glb",
+    "bytes": 252392,
+    "sha256": "2ea1bc269d8a32b2a9efa1722e8847361e9b99c04121c6001ed666b483d1d62d"
+  },
+  {
+    "file": "shipping-container-a.glb",
+    "bytes": 48664,
+    "sha256": "cbbcd1b8da431a4674e38aee2e07493355eff8e7fa760564d0f15b45bcd82248"
+  },
+  {
+    "file": "toolbox.glb",
+    "bytes": 7656,
+    "sha256": "21ee447366302a0b57ea0b180a50dd078d7ee5deb2f7be44f93e37e2f85279be"
+  },
+  {
+    "file": "tropical.glb",
+    "bytes": 408936,
+    "sha256": "53edc808c66d5b0e8294c904125b082bbd8a49a73b7a92225386e1b6b2c2465a"
+  },
+  {
+    "file": "wrench.glb",
+    "bytes": 7860,
+    "sha256": "0c4dabc55c8bcdd41feff8c0988b3d0bd1eb3e7abd38aff8f36b8728d628cc28"
+  }
+]

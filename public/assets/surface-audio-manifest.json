@@ -1,0 +1,87 @@
+[
+  {
+    "path": "sfx/click_002.ogg",
+    "bytes": 4275,
+    "sha256": "adcd1f4adc35f1b41bc1b5bbefeff7aa44f2f3f0d96d3199b544140c7c1e761c"
+  },
+  {
+    "path": "sfx/click_004.ogg",
+    "bytes": 4486,
+    "sha256": "09e2c1b643b71b9aff9932b4e02d78db116446b9a14b00a5b2a9b28d2668fd8e"
+  },
+  {
+    "path": "sfx/confirmation_001.ogg",
+    "bytes": 8968,
+    "sha256": "063564703b6094d70718a3e787a55cc9141611e4ecd6b6637f8828f79b4a8c3a"
+  },
+  {
+    "path": "sfx/impactGeneric_light_000.ogg",
+    "bytes": 5827,
+    "sha256": "f0e982611e97512fee5f777986b67e8b435434b601f94992ec044f7e89fb5acb"
+  },
+  {
+    "path": "sfx/impactMetal_heavy_001.ogg",
+    "bytes": 7279,
+    "sha256": "83554049f81f4db9209379e103c30bfa63f65c42189a03f300b045c2c82e23ae"
+  },
+  {
+    "path": "sfx/impactMetal_heavy_003.ogg",
+    "bytes": 6209,
+    "sha256": "b0f2ba4dabde9a87eb9c188a19d31e0c2300fd321adeba08d3b9b8aa011d7037"
+  },
+  {
+    "path": "sfx/impactMetal_light_001.ogg",
+    "bytes": 6967,
+    "sha256": "fba69c467ddd85da7b1d82e259f936b876d9ba6a3d6f1b24bdd10468e46bfe08"
+  },
+  {
+    "path": "sfx/impactMetal_medium_000.ogg",
+    "bytes": 7117,
+    "sha256": "a96f879fec0864a8938e0c745b6996a6c5679c16a234ce31a01cc995e8401003"
+  },
+  {
+    "path": "sfx/impactPlate_light_001.ogg",
+    "bytes": 11730,
+    "sha256": "947915c2eb6ac57ee08fd3a48b297fd108d69abc72076e79882c21cad0eef56e"
+  },
+  {
+    "path": "sfx/impactPlate_medium_002.ogg",
+    "bytes": 10250,
+    "sha256": "68762e1ed49bb59ae6602fad6ce2ebac61958478ddb2668de9106f010cd4b6b0"
+  },
+  {
+    "path": "sfx/impactPlate_medium_003.ogg",
+    "bytes": 11616,
+    "sha256": "964c5fcfb91e7710e2af25c2243c8b7160756b223b0984bacc9eb25bfeea057b"
+  },
+  {
+    "path": "surfaces/pit-color.jpg",
+    "bytes": 44446,
+    "sha256": "38dc000c05eacedf50c6ca15fc826c5789b28fd62d41861f6879a2e611ff167d"
+  },
+  {
+    "path": "surfaces/pit-normal.jpg",
+    "bytes": 36453,
+    "sha256": "bd4990c49fab8bf9d80225e710620f3a84c61e3426fc9548d66595a0fe8a83c8"
+  },
+  {
+    "path": "surfaces/pit-roughness.jpg",
+    "bytes": 4785,
+    "sha256": "aa68b09744280e061e180ce6f347fb1ea85295368ff5a8efe16522562fd6d65b"
+  },
+  {
+    "path": "surfaces/track-color.jpg",
+    "bytes": 46448,
+    "sha256": "120b6980f40af45e75c812512eb54fe65f9c535a6c18bbd30fbfe9110ece9c73"
+  },
+  {
+    "path": "surfaces/track-normal.jpg",
+    "bytes": 35580,
+    "sha256": "365cb68efd993c2465c0bd7f9636fc61983ceee2d5ca5d8decafb69111f6e140"
+  },
+  {
+    "path": "surfaces/track-roughness.jpg",
+    "bytes": 10467,
+    "sha256": "2d4a235444ab262476ed7a02a29874a7a196a0359bea2b39b9363fe5a3a70c14"
+  }
+]

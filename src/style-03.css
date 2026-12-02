@@ -1,0 +1,99 @@
+
+  /* V16: redistribuição responsiva e simétrica dos blocos da HUD. */
+  #hud{
+    width:min(600px,calc(100vw - 16px))!important;
+    max-width:calc(100vw - 16px)!important;
+    left:50%!important;right:auto!important;transform:translateX(-50%)!important;
+    display:flex!important;flex-wrap:nowrap!important;align-items:stretch!important;justify-content:center!important;
+    gap:clamp(2px,.35vw,5px)!important;padding-inline:2px!important;
+  }
+  #hud .cell{
+    flex:1 1 0!important;min-width:0!important;max-width:none!important;width:auto!important;
+    padding:6px clamp(4px,.8vw,10px)!important;text-align:center!important;
+  }
+  #hud .lbl{white-space:nowrap!important;font-size:clamp(6px,.72vw,8px)!important;letter-spacing:.09em!important}
+  #hud .val{font-size:clamp(10px,1.25vw,16px)!important;white-space:nowrap!important}
+  #btnPause,#apxV15DetailsBtn,#apxV16HudBtn{flex:0 0 auto!important;min-width:34px!important;width:auto!important;height:34px!important;padding:0 8px!important;white-space:nowrap!important}
+  #apxV16HudBtn{border:1px solid rgba(145,132,217,.46)!important;border-radius:8px!important;background:rgba(12,15,24,.82)!important;
+    color:#d2cefd!important;font:800 9px Inter,system-ui,sans-serif!important;letter-spacing:.09em!important;cursor:pointer!important}
+  #apxV16HudBtn[aria-expanded="true"]{background:rgba(93,79,155,.48)!important;border-color:#b4a9ff!important}
+
+  /* Painel inferior em três colunas: espaços laterais iguais, centro estável. */
+  #dash{
+    width:min(390px,calc(100vw - 16px))!important;
+    left:50%!important;right:auto!important;transform:translateX(-50%) scale(.86)!important;
+    transform-origin:bottom center!important;display:grid!important;
+    grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)!important;
+    align-items:end!important;justify-items:stretch!important;gap:clamp(3px,.65vw,7px)!important;
+  }
+  #dashERS,#dashTyre{width:100%!important;max-width:104px!important;min-width:0!important;margin:0!important;box-sizing:border-box!important}
+  #dashERS{justify-self:end!important}
+  #dashTyre{justify-self:start!important}
+  #dashCenter{justify-self:center!important;min-width:104px!important}
+
+  /* V16 HUD preferences editor */
+  #apxV16HudPanel{position:fixed;z-index:80;top:58px;right:14px;width:min(350px,calc(100vw - 24px));
+    display:none;pointer-events:auto;color:#edf0f8;background:rgba(12,15,24,.96);border:1px solid rgba(190,190,230,.18);
+    border-radius:12px;box-shadow:0 18px 50px rgba(0,0,0,.48);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+    padding:13px;font:500 12px Inter,system-ui,sans-serif}
+  #apxV16HudPanel.open{display:block;animation:apxV16PanelIn .16s ease-out both}
+  @keyframes apxV16PanelIn{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:translateY(0)}}
+  #apxV16HudPanel .v16Head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+  #apxV16HudPanel .v16Title{font-size:13px;font-weight:800;letter-spacing:.12em;color:#d2cefd}
+  #apxV16HudPanel .v16Close{border:0;background:transparent;color:#aeb6c8;font-size:20px;line-height:1;cursor:pointer;padding:2px 5px}
+  #apxV16HudPanel .v16Tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-bottom:10px}
+  #apxV16HudPanel .v16Tab{padding:8px 4px;border:1px solid rgba(190,190,230,.12);border-radius:7px;background:rgba(255,255,255,.035);
+    color:#aeb6c8;font:700 9px Inter,system-ui,sans-serif;letter-spacing:.06em;cursor:pointer}
+  #apxV16HudPanel .v16Tab.active{background:rgba(145,132,217,.22);border-color:#9184d9;color:#f1efff}
+  #apxV16HudPanel .v16Hint{color:#818da3;font-size:10px;margin:0 0 9px;line-height:1.35}
+  #apxV16HudPanel .v16Rows{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+  #apxV16HudPanel .v16Row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:42px;padding:7px 8px;
+    border:1px solid rgba(190,190,230,.10);border-radius:8px;background:rgba(255,255,255,.035);cursor:pointer;text-align:left}
+  #apxV16HudPanel .v16Row span{font-size:11px;color:#d9deea;line-height:1.2}
+  #apxV16HudPanel .v16Row small{display:block;color:#78859b;font-size:9px;margin-top:3px}
+  #apxV16HudPanel .v16Switch{width:28px;height:16px;border-radius:12px;background:#353b4b;flex:none;position:relative;transition:background .15s}
+  #apxV16HudPanel .v16Switch:after{content:"";position:absolute;width:10px;height:10px;left:3px;top:3px;border-radius:50%;background:#b8c0d0;transition:transform .15s}
+  #apxV16HudPanel .v16Row[aria-pressed="true"] .v16Switch{background:#655a9e}
+  #apxV16HudPanel .v16Row[aria-pressed="true"] .v16Switch:after{transform:translateX(12px);background:#fff}
+  #apxV16HudPanel .v16Foot{display:flex;justify-content:space-between;gap:8px;margin-top:10px;color:#748198;font-size:9px}
+  #apxV16HudPanel .v16Reset{border:0;background:transparent;color:#b9b0f5;font:700 9px Inter,system-ui,sans-serif;cursor:pointer;padding:2px}
+  #apxV16HudPanel .v16PresetBlock{margin:10px 0 12px;padding:9px;border:1px solid rgba(190,190,230,.10);border-radius:8px;background:rgba(255,255,255,.025)}
+  #apxV16HudPanel .v16PresetLabel{font-size:9px;letter-spacing:.1em;color:#8792a8;margin-bottom:7px}
+  #apxV16HudPanel .v16PresetButtons{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+  #apxV16HudPanel .v16PresetButtons button{min-height:31px;padding:5px 3px;border:1px solid rgba(190,190,230,.14);border-radius:6px;background:rgba(255,255,255,.035);color:#cbd2e2;font:700 9px Inter,system-ui,sans-serif;cursor:pointer}
+  #apxV16HudPanel .v16PresetButtons button.active{border-color:#9184d9;background:rgba(145,132,217,.2);color:#f1efff}
+
+  /* Visibilidade configurável por câmera, sem ocultar o botão que abre o editor. */
+  body.apxV16Off-timing #hud .cell{display:none!important}
+  body.apxV16Off-tower #tower{display:none!important}
+  body.apxV16Off-map #map{display:none!important}
+  body.apxV16Off-dash #dash{display:none!important}
+  body.apxV16Off-radio #radio{display:none!important}
+  body.apxV16Off-data #tyrePanel,body.apxV16Off-data #gfHud,body.apxV16Off-data #altGraph,body.apxV16Off-data #apxV14Panel{display:none!important;visibility:hidden!important}
+  body:not(.apxV16Off-data) #tyrePanel,body:not(.apxV16Off-data) #gfHud,body:not(.apxV16Off-data) #altGraph{display:block!important;visibility:visible!important}
+  body:not(.apxV16Off-data) #apxV14Panel.live{opacity:1!important;visibility:visible!important;pointer-events:auto!important}
+  body.apxV16Off-delta #ghostDeltaHud,body.apxV16Off-delta #cornerBanner{display:none!important}
+  body.apxV16Off-help #wheelKeys{display:none!important}
+  body:not(.apxV16Off-help) #wheelKeys{display:block!important}
+
+  @media(max-width:900px){
+    #hud{width:calc(100vw - 12px)!important;gap:2px!important}
+    #hud .cell{padding:5px 4px!important}
+    #btnPause,#apxV15DetailsBtn,#apxV16HudBtn{height:30px!important;min-width:29px!important;padding:0 6px!important;font-size:8px!important}
+    #dash{width:calc(100vw - 14px)!important;transform:translateX(-50%) scale(.66)!important;gap:3px!important}
+    #dashERS,#dashTyre{max-width:88px!important;padding:5px 6px!important}
+    #dashCenter{min-width:94px!important;padding:6px 8px!important}
+    #ersGauge,#tyreGauge{width:46px!important;height:46px!important}
+    #ersCanvas,#tyreCanvas{width:46px!important;height:46px!important}
+    #apxV16HudPanel{top:46px;right:7px;width:min(340px,calc(100vw - 14px))}
+  }
+  @media(max-width:520px){
+    #hud{width:calc(100vw - 8px)!important;gap:1px!important}
+    #hud .cell{padding:4px 2px!important}
+    #hud .lbl{font-size:6px!important;letter-spacing:.04em!important}
+    #hud .val{font-size:10px!important}
+    #btnPause,#apxV15DetailsBtn,#apxV16HudBtn{height:27px!important;min-width:25px!important;padding:0 4px!important;font-size:7px!important}
+    #dash{transform:translateX(-50%) scale(.54)!important}
+    #apxV16HudPanel .v16Rows{grid-template-columns:1fr}
+  }
+  @media(prefers-reduced-motion:reduce){#apxV16HudPanel,#apxV16HudPanel *{animation:none!important;transition:none!important}}

@@ -1,0 +1,12 @@
+:root{
+  --apx-bg:#101216;--apx-surface:#191D23;--apx-elevated:#242930;
+  --apx-text:#F1F2F4;--apx-muted:#9299A3;--apx-line:#343A43;
+  --apx-brand:#FF792E;--apx-ok:#39BD78;--apx-warn:#E6B94C;--apx-err:#E34848;--apx-info:#659EC9;
+  --team-ax:#FF792E;--team-au:#3CC9B7;--team-hx:#E5483A;--team-nw:#4C7BC4;--team-vs:#8B5CD6;--team-co:#4DB36A;
+  --tyre-s:#E34848;--tyre-m:#E6B94C;--tyre-h:#F1F2F4;--tyre-i:#39BD78;--tyre-w:#659EC9;
+  
+  --apx-font-display:'Barlow Condensed',sans-serif;--apx-font-ui:'Barlow',sans-serif;--apx-font-data:'IBM Plex Mono',monospace;
+  --sp-1:.25rem;--sp-2:.5rem;--sp-3:.75rem;--sp-4:1rem;--sp-6:1.5rem;--sp-8:2rem;--sp-12:3rem;--sp-16:4rem;
+  --safe-hud:2.5rem;--safe-menu:4rem;
+  --dim-pause:rgb(11 12 14 / .45);
+}

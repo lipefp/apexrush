@@ -1,0 +1,26 @@
+/* Port of the designer's squared broadcast aesthetic; no layout scaling or new render loop. */
+body.racing #tower { width:clamp(180px,17vw,260px)!important; max-width:clamp(180px,17vw,260px)!important; max-height: min(55vh,420px)!important; border:1px solid var(--apx-line)!important; border-top:3px solid var(--apx-brand)!important; border-radius:0!important; background:#101216e8!important; box-shadow:none!important; }
+body.racing #tower::before { content:attr(data-title); display:block; padding:7px 9px; font:800 11px/1.2 system-ui,sans-serif; letter-spacing:.08em; color:var(--apx-text); border-bottom:1px solid var(--apx-line); }
+body.racing #tower .row { min-height:26px; border-radius:0!important; border:0!important; border-bottom:1px solid #343a4360!important; background:#191d23b0!important; padding:4px 7px!important; }
+body.racing #tower .row.me { background:#ff792e26!important; box-shadow:inset 3px 0 var(--apx-brand); }
+body.racing #tower .row[hidden] { display:none!important; }
+body.racing #tower .p { font:600 12px/1.2 ui-monospace,Consolas,monospace; color:var(--apx-text); }
+body.racing #tower .n { font-size:12px!important; letter-spacing:0!important; color:var(--apx-text); }
+body.racing #tower .g { min-width:50px!important; font:600 11px/1.2 ui-monospace,Consolas,monospace!important; color:var(--apx-text); }
+body.racing #tower .t { border:1px solid currentColor; border-radius:50%; width:17px; height:17px; display:grid; place-items:center; flex-shrink:0; }
+body.racing #hud .cell { background:#101216e8!important; border-color:var(--apx-line)!important; border-bottom:2px solid var(--apx-brand)!important; border-radius:0!important; }
+body.racing #hud .lbl { color:#b2b8c1!important; font-size:9px!important; }
+body.racing #hud .val { font-variant-numeric:tabular-nums; }
+body.racing #hud button { border-radius:0!important; background:#191d23ed!important; border-color:var(--apx-line)!important; backdrop-filter:none!important; -webkit-backdrop-filter:none!important; }
+body.racing #hud #btnPause { border-color:var(--apx-brand)!important; }
+body.racing #hud #apxRaceControlHud { border-radius:0!important; background:#101216ed!important; backdrop-filter:none!important; -webkit-backdrop-filter:none!important; border-left:3px solid var(--apx-brand)!important; }
+body.racing #hud #apxRaceControlHud.warning { border-left-color:var(--apx-warn)!important; }
+body.racing #hud #apxRaceControlHud.penalized { border-left-color:var(--apx-err)!important; }
+body.racing #map { border-radius:0!important; background:#101216d9!important; }
+body.racing #dashCenter, body.racing #dashERS, body.racing #dashTyre { border-radius:0!important; background:#101216e8!important; border-color:var(--apx-line)!important; box-shadow:none!important; }
+body.racing #v66PitCommands, body.racing #v67RadioAnswer { border-radius:0!important; border-left:3px solid var(--apx-brand)!important; background:#101216f2!important; box-shadow:none!important; }
+#apx #apxNav .apxLogo i { background:var(--apx-brand)!important; }
+#apx .v6btn.primary { border-radius:0!important; background:var(--apx-brand)!important; color:#101216!important; }
+#apx .v6btn.primary:hover { background:#ff9a5c!important; }
+#apx .v6btn, #apx .v6teamselect button { border-radius:0!important; }
+@media(max-width:760px){body.racing #tower{max-width:145px!important;width:145px!important;}body.racing #tower .n{font-size:10px!important;}body.racing #tower .g{min-width:32px!important;font-size:9px!important;}body.racing #hud .lbl{font-size:7px!important;}}

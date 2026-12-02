@@ -1,0 +1,46 @@
+[
+  {
+    "asset": "f26_url.glb",
+    "before": 15100680,
+    "after": 7054872,
+    "originalSha256": "311405ba618a6901352e3db04a46a46592239038d48f4cbf80da5010c2d642fa",
+    "changes": [
+      {
+        "texture": "Carbon | woven prepreg_Normal",
+        "from": [
+          4096,
+          4096
+        ],
+        "to": [
+          2048,
+          2048
+        ]
+      },
+      {
+        "texture": "Carbon | woven prepreg_Base_Color",
+        "from": [
+          4096,
+          4096
+        ],
+        "to": [
+          2048,
+          2048
+        ]
+      }
+    ]
+  },
+  {
+    "asset": "wheel_url.glb",
+    "before": 10858156,
+    "after": 8864692,
+    "originalSha256": "47b9283eea5410683f02a8d8c3b6e3389cf22bf1c2fb64f49485ef3366ee2fd1",
+    "changes": [
+      {
+        "indexCount": 996744,
+        "maxIndex": 57800,
+        "fromBits": 32,
+        "toBits": 16
+      }
+    ]
+  }
+]
