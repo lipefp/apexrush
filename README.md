@@ -1,3 +1,22 @@
+# Apex Rush V12.2 — Driver Dynamics Alpha
+
+## Linux (Node.js LTS e npm instalados)
+
+Extraia o ZIP completo e abra a pasta `Apex_Rush_V12_2_Driver_Dynamics_Alpha` no terminal. Execute `bash start-linux.sh` (CDN, internet necessária), abra http://localhost:4173. Alternativa: `bash start-linux.sh dev` instala as dependências se faltarem e inicia Vite, normalmente em http://localhost:5173. `npm run cdn` e `npm run dev` continuam disponíveis. Ctrl+C encerra o servidor. No Windows, use `start-windows.bat`.
+
+## Mudanças de dirigibilidade
+
+- Retirada do multiplicador de direção redundante de até 22% em alta velocidade; a curva progressiva, a rampa do teclado e o limite de guinada pelo grip/velocidade permanecem. A assistência usa a inversa da curva efetiva. A entrada com freio não pode ultrapassar o limite de guinada calculado.
+- A aceleração lateral/longitudinal é estimada pela mudança da velocidade no solver a 120 Hz, antes de colisões e limitadores de box, com suavização de 100 ms. O medidor G lê essa estimativa, e desgaste e aquecimento diferenciam os pneus externos e internos de acordo com a aceleração, não com a atualização visual.
+- Limite de frenagem considera a diferença térmica e de desgaste dos dois eixos, além do balanço e do limite combinado já existentes. Não aumentamos o grip base, nem modificamos compostos, multiplicadores de chuva, pressão, danos, IA ou as curvas globais de desgaste. Calibração simcade, não um modelo de suspensão ou pneus de engenharia validado com dados reais.
+- F10: `drivingDynamics` informa acelerações filtradas/brutas (G), direção, guinada (rad/s) e frenagem solicitada/aplicada (m/s², antes dos demais efeitos longitudinais). O desempenho gráfico da V12.1, FOV, volante, controles, resolução e assets continuam intactos.
+
+## Validação
+
+22 scripts automatizados aprovados. Curva de direção/inversa, limite de guinada, equilíbrio de frenagem, lado externo, e invariância de carga/desgaste no teste isolado a 30–240 Hz. Não são testes completos de condução nem de tempo de volta. A sensação de pilotagem e o desempenho precisam ser comparados em gameplay; o build Vite e o WebGL não foram homologados.
+
+---
+
 # Apex Rush V12.1 — Frame Pacing Alpha
 
 ZIP completo. Extraia a pasta e execute `start-windows.bat` (1 = Vite local, 2 = CDN). Ou use `npm.cmd install` e `npm.cmd run dev` no PowerShell dentro da pasta com package.json. CDN: `npm.cmd run cdn`, http://localhost:4173.

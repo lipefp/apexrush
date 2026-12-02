@@ -3,7 +3,7 @@ setlocal
 cd /d "%~dp0"
 where node >nul 2>&1 || (echo Instale Node.js LTS e reabra o terminal. & pause & exit /b 1)
 if not exist package.json (echo Pasta incompleta. Extraia o ZIP inteiro. & pause & exit /b 1)
-echo Apex Rush V12.1 - Windows
+echo Apex Rush V12.2 - Windows
  echo [1] Vite local (recomendado)
  echo [2] CDN (sem instalar dependencias)
 choice /C 12 /N /M "Escolha 1 ou 2: "

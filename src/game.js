@@ -1,3 +1,4 @@
+import {inverseSteeringCurve,yawTarget,brakeBalanceLimit,createDrivingLoad,updateDrivingLoad,tyreCornerLoad,wheelCornerWear} from "./physics/driver-dynamics.js";
 import {createVisualCadence,decorativeEffectsAllowed,ribbonWindow,ribbonAhead,ribbonAlpha} from "./render/frame-budget.js";
 import {newDamage,impactPlan,applyImpactPlan,damageState,drsFunctional,DAMAGE_LIMITS} from "./physics/structural-damage.js";
 import {createOwnedResources,restoreDamageVisual} from "./render/resource-lifecycle.js";
@@ -2001,7 +2002,7 @@ function resetRace() {
   sampleTrack(pd, T);
   p.x = T.x + T.nx * pl; p.z = T.z + T.nz * pl; p.h = Math.atan2(T.tx, T.tz);
   p.vx = p.vz = p.vf = p.vl = p.steer = p.v = 0; p.gear = 1; p.manualShiftHold = 0; p.manualDownshifted = false; p.yawR = 0; p._kerbSparkCd = 0;
-  p._throttleFiltered = 0; p._brakeFiltered = 0; brakeTemp = 0; tireTemp4.fill(65); p.idx = nearestIndex(p.x, p.z);
+  p._throttleFiltered = 0; p._brakeFiltered = 0; p.drivingLoad=createDrivingLoad(); brakeTemp = 0; tireTemp4.fill(65); p.idx = nearestIndex(p.x, p.z);
   p.dist = pd; p.s = mod(pd, L); p.lat = pl; p.lap = 0; p.cp = NSEC - 1; p.offroad = p.kerb = false; p.hitCd = 0;
   p.finished = false; p.finishTime = 0; p.ers = 1; p.boost = false; p.slip = 0; p.drs = p.drsElig = p.drsZone = false;
   p.comp = tyreIdx; resetDamage(p); p.wear = 0; tireWear4.fill(0); raceControlResetRacer(p); p.stintLap = 0; p.stratSaid = ''; p._wPrev = null; p._lastPitLap = -99; p.pitT = 0; p.inBox = false; p.w55 = p.w80 = false; p.tyreTemp = 0.35;
@@ -2615,6 +2616,8 @@ function axleWearGrip(a, b) {
 // ---------------------------------------------------------------- Física do jogador
 function stepPlayer(dt, thr, brk, steerIn, hb, ersReq) {
   const p = player;
+  const oldVx=p.vx,oldVz=p.vz;
+  if(!p.drivingLoad)p.drivingLoad=createDrivingLoad();
   v610TickDamage(p,dt); const mech=v610Effects(p);
   const rawThrottle = clamp(Number(thr) || 0, 0, 1);
   const rawBrake = clamp(Number(brk) || 0, 0, 1);
@@ -2629,6 +2632,7 @@ function stepPlayer(dt, thr, brk, steerIn, hb, ersReq) {
   const throttlePedal = clamp(p._throttleFiltered, 0, 1);
   const throttle = 0.28 * throttlePedal + 0.72 * throttlePedal * throttlePedal;
   const brake = clamp(p._brakeFiltered, 0, 1);
+  p.brakeDemandMeasured=0;p.brakeActualMeasured=0;
   // steerIn já é analógico (-1..1), p.steer acompanha sem suavização extra
   p.steer = steerIn;
   let fx = Math.sin(p.h), fz = Math.cos(p.h);
@@ -2652,8 +2656,9 @@ function stepPlayer(dt, thr, brk, steerIn, hb, ersReq) {
   // Temperatura real de cada pneu passa a afetar o eixo correspondente.
   // FL/FR influenciam a frente; RL/RR influenciam a traseira.
   // A média térmica já está incluída no baseGrip.
-  gripFront *= frontTempGrip / meanTempGrip * axleWearGrip(0, 1);
-  gripRear *= rearTempGrip / meanTempGrip * axleWearGrip(2, 3);
+  const frontTyreFactor=frontTempGrip / meanTempGrip * axleWearGrip(0, 1);
+  const rearTyreFactor=rearTempGrip / meanTempGrip * axleWearGrip(2, 3);
+  gripFront *= frontTyreFactor; gripRear *= rearTyreFactor;
   // Sem ABS, a frente perde capacidade lateral quando os pneus começam a travar.
   if (!wheelSt.abs) gripFront *= 1 - brake * 0.18;
   // Acelerar cedo em curva descarrega a frente e aumenta gradualmente o subesterço.
@@ -2668,13 +2673,11 @@ function stepPlayer(dt, thr, brk, steerIn, hb, ersReq) {
   // DIREÇÃO (estilo F1 no teclado): ângulo limitado ao ponto de aderência máxima, guinada com inércia,
   // transferência de carga e o carro tendendo a se alinhar com a direção em que anda
   const hs = Math.min(1, sp / 60);
-  const st = Math.sign(p.steer) * Math.pow(Math.abs(p.steer), 1 + 0.22 * hs);   // resposta progressiva sem deixar a direção excessivamente pesada
-  const rMax = Math.min(sp / RMIN, 0.97 * grip / Math.max(sp, 1));                // no limite do pneu, sem passar
   // freando a frente carrega e o carro entra melhor; acelerando forte no meio da curva ele sai de frente
   const trailBrakeEntry = brake > 0.1 && sp > 15 ? 0.06 * clamp(brake, 0, 1) : 0;
   const powerUndersteer = 0.035 * earlyThrottle * steeringLoad * cornerSpeed;
   const load = 1 + trailBrakeEntry - powerUndersteer;
-  const rDes = st * rMax * load * (vf < 0 ? -1 : 1);
+  const rDes = yawTarget(p.steer,sp,grip,RMIN,load,vf<0);
   const tau = 0.05 + 0.11 * hs;                                                    // inércia de giro: maior em alta
   p.yawR = (p.yawR || 0) + (rDes - (p.yawR || 0)) * Math.min(1, dt / tau);
   // alinhamento (efeito do cáster): se o carro escorrega, o bico procura a direção do movimento
@@ -2720,11 +2723,10 @@ function stepPlayer(dt, thr, brk, steerIn, hb, ersReq) {
       const brakeCornerFactor = Math.sqrt(Math.max(0.45, 1 - lateralUse * lateralUse * 0.45));
       const frontLoadShare = clamp(0.52 + 0.08 * brakeDemand, 0.52, 0.61);
       const frontBrakeShare = clamp((Number(brakeBias) || 56) / 100, 0.45, 0.60);
-      const frontAxleLimit = frontLoadShare / frontBrakeShare;
-      const rearAxleLimit = (1 - frontLoadShare) / (1 - frontBrakeShare);
-      const brakeBalanceFactor = clamp(Math.min(frontAxleLimit, rearAxleLimit), 0.62, 1.03);
+      const brakeBalanceFactor = brakeBalanceLimit(frontLoadShare,frontBrakeShare,frontTyreFactor,rearTyreFactor);
       const tyreBrakeLimit = baseGrip * brakeBalanceFactor * (wheelSt.abs ? 0.99 : 0.84) * brakeCornerFactor;
       const actualBrake = Math.min(requestedBrake, tyreBrakeLimit) * mech.brake;
+      p.brakeDemandMeasured=requestedBrake; p.brakeActualMeasured=actualBrake;
       vf = Math.max(0, vf - actualBrake * dt);
       // chiado de freio: proporcional à velocidade, disparado em pulsos curtos
       if (vf > 25 && Math.random() < 0.08) audio.brakeSqueal(vf / VMAX);
@@ -2761,18 +2763,17 @@ function stepPlayer(dt, thr, brk, steerIn, hb, ersReq) {
   p.vx = fx * vf + rx * vl; p.vz = fz * vf + rz * vl;
   p.x += p.vx * dt; p.z += p.vz * dt;
   p.vf = vf; p.vl = vl;
+  // Measure tyre/drive forces before collision and pit constraints (not impact spikes).
+  updateDrivingLoad(p.drivingLoad,oldVx,oldVz,p.vx,p.vz,fx,fz,dt);
   if (p.hitCd > 0) p.hitCd -= dt;
   // Desgaste por roda: curvas castigam o lado externo, frenagem a dianteira e tração a traseira.
   // Derrapagem, zebras, freio de mão e grama aumentam a degradação total.
   if (started && !p.finished) {
     const baseWearStep = tyreRate(p.comp) * dt * setupWear() *
       (0.005 * sp / VMAX + 0.0009 * Math.abs(vl) + (p.kerb ? 0.006 : 0) + (hb && sp > 8 ? 0.012 : 0) + (p.offroad && sp > 8 ? 0.003 : 0));
-    const lateralLoad = clamp(Math.abs(Number(gLat) || 0) / 3.2, 0, 1);
-    const outsideSide = (Number(gLat) || 0) >= 0 ? 0 : 1;
     for (let wi = 0; wi < 4; wi++) {
       const isFront = wi < 2;
-      const isOutside = (wi % 2) === outsideSide;
-      const cornerFactor = isOutside ? 1 + 0.28 * lateralLoad : 1 - 0.07 * lateralLoad;
+      const cornerFactor = wheelCornerWear(p.drivingLoad.lateralG,wi);
       const axleFactor = isFront ? 1 + 0.25 * brake : 1 + 0.22 * throttle;
       const abuseFactor = 1 + (p.kerb ? 0.035 : 0) + (p.offroad && sp > 8 ? 0.08 : 0) + (hb && sp > 8 ? 0.12 : 0);
       tireWear4[wi] = clamp(tireWear4[wi] + baseWearStep * cornerFactor * axleFactor * abuseFactor, 0, 1);
@@ -3245,9 +3246,8 @@ function simulate(dt) {
       if (gpSteering) steerSmooth = steerTarget;
       else steerSmooth = moveSteerToward(steerSmooth, steerTarget, h);
       steerInput = steerSmooth;
-      const speedNow = Math.hypot(p.vx, p.vz);
-      const maxSteer = clamp(1.0 - (Math.abs(speedNow) / VMAX) * 0.22, 0.78, 1.0);
-      let stIn = clamp(steerSmooth * maxSteer, -1, 1);
+      // The solver already limits yaw by speed and grip. Do not cap steering twice.
+      let stIn = clamp(steerSmooth, -1, 1);
       const manualSteer = stIn;
       let gasIn = Math.max(gp ? gp.gas : 0, keys.gas ? 1 : 0);
       let brkIn = Math.max(gp ? gp.brake : 0, keys.brake ? 1 : 0);
@@ -3262,7 +3262,7 @@ function simulate(dt) {
           const gr = (G0 + G1 * v) * gripMul(p) * setupGrip();
           const rMx = Math.min(v / RMIN, 0.97 * gr / Math.max(v, 1));
           let u = clamp((2 * v * Math.sin(err) / la) / rMx, -1, 1);
-          u = Math.sign(u) * Math.pow(Math.abs(u), 1 / (1 + 0.45 * Math.min(1, v / 60)));   // desfaz a curva de sensibilidade
+          u = inverseSteeringCurve(u,v);
           stIn = Math.abs(manualSteer) > 0.04 ? clamp(manualSteer * 0.6 + u * 0.4, -1, 1) : u;
           if (steerAssist === 2) {
             for (let dd = 5; dd < 220; dd += 10) { const va = RL.vaAt(p.dist + dd); if (v * v - va * va > 2 * BRAKE * 0.72 * dd) { brkIn = true; gasIn = false; break; } }
@@ -6652,17 +6652,17 @@ function stepSessionSystems(dt) {
   // Temperatura dos 4 pneus
   const sp  = Math.abs(player.vf);
   const slip = Math.abs(player.vl);
-  const lateralLoad = clamp(Math.abs(player.steer) * sp / 65, 0, 1);
+  const {amount:lateralLoad,outside}=tyreCornerLoad(player.drivingLoad?.lateralG||0);
   const brakeLoadTyre = clamp(Number(player._brakeFiltered) || inputBrake, 0, 1);
   const throttleLoadTyre = clamp(Number(player._throttleFiltered) || inputGas, 0, 1);
   const wetOffset = wet ? -9 : 0;
   // Diferencia térmica entre rodas: pneus externos aquecem mais nas curvas;
   // dianteiros recebem carga adicional em frenagem e traseiros na tração.
   const wheelLoads = [
-    lateralLoad * (player.steer > 0 ? 9 : 2.5) + brakeLoadTyre * 7,
-    lateralLoad * (player.steer < 0 ? 9 : 2.5) + brakeLoadTyre * 7,
-    lateralLoad * (player.steer > 0 ? 7.5 : 2) + throttleLoadTyre * 5,
-    lateralLoad * (player.steer < 0 ? 7.5 : 2) + throttleLoadTyre * 5
+    lateralLoad * (outside===0 ? 9 : 2.5) + brakeLoadTyre * 7,
+    lateralLoad * (outside===1 ? 9 : 2.5) + brakeLoadTyre * 7,
+    lateralLoad * (outside===0 ? 7.5 : 2) + throttleLoadTyre * 5,
+    lateralLoad * (outside===1 ? 7.5 : 2) + throttleLoadTyre * 5
   ];
   for (let i = 0; i < 4; i++) {
     const targetTemp = clamp(62 + sp * 0.42 + slip * 1.25 + wheelLoads[i] + wetOffset - (player.offroad ? 8 : 0), 42, 122);
@@ -6728,18 +6728,10 @@ gfHud.insertAdjacentElement('beforeend', gmCanvas);
 const gmCtx = gmCanvas.getContext('2d');
 
 let gLat = 0, gLon = 0; // aceleração lateral e longitudinal em G
-let _prevVf = 0, _prevVl = 0;
-
-function updateGForce(dt) {
-  const p = player;
-  if (dt <= 0) return;
-  const dVf = (p.vf - _prevVf) / dt;
-  const dVl = (p.vl - _prevVl) / dt;
-  _prevVf = p.vf; _prevVl = p.vl;
-  const targetLon = clamp(-dVf / 9.81, -5, 5);
-  const targetLat = clamp(-dVl / 9.81, -5, 5);
-  gLon += (targetLon - gLon) * Math.min(1, dt * 8);
-  gLat += (targetLat - gLat) * Math.min(1, dt * 8);
+function updateGForce() {
+  // Presentation only: the load is filtered in the fixed-step solver.
+  gLat=-(player.drivingLoad?.lateralG||0);
+  gLon=-(player.drivingLoad?.longitudinalG||0);
 }
 
 function drawGMeter() {
@@ -7019,7 +7011,7 @@ const _prevExtras = _extrasFrameFn;
 _extrasFrameFn = function(dt) {
   _prevExtras(dt);
   if(state===ST.PLAYING&&started&&simulationDt>0)updateGForce(simulationDt);
-  else if(state!==ST.PLAYING||!started){_prevVf=player.vf||0;_prevVl=player.vl||0;gLat=gLon=0;}
+  else if(state!==ST.PLAYING||!started){gLat=gLon=0;}
   const t=performance.now(),body=document.body.classList,data=!body.contains('apxV16Off-data');
   const live=state===ST.PLAYING&&started;
   if(!live){gfHud.style.display='none';altCanvas.style.display='none';}
@@ -9413,7 +9405,7 @@ console.info('[Apex Rush V18] Driver Display do volante redesenhado e sincroniza
   panel.id = 'apxV20Diag';
   panel.setAttribute('aria-label', 'Monitor técnico Apex Rush');
   panel.innerHTML = `
-    <div class="v20d-head"><div class="v20d-title">APEX RUSH · V12.1</div><div class="v20d-actions"><button type="button" data-v20="copy">COPIAR</button><button type="button" data-v20="close">FECHAR</button></div></div>
+    <div class="v20d-head"><div class="v20d-title">APEX RUSH · V12.2</div><div class="v20d-actions"><button type="button" data-v20="copy">COPIAR</button><button type="button" data-v20="close">FECHAR</button></div></div>
     <div class="v20d-grid">
       <div class="v20d-card"><div class="v20d-label">FPS médio</div><div class="v20d-value" data-v20="fps">—</div><div class="v20d-sub" data-v20="low">5% low aprox. —</div></div>
       <div class="v20d-card"><div class="v20d-label">Frame time</div><div class="v20d-value" data-v20="frame">—</div><div class="v20d-sub" data-v20="avg">média —</div></div>
@@ -9460,7 +9452,7 @@ console.info('[Apex Rush V18] Driver Display do volante redesenhado e sincroniza
     const p95 = sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] : 0;
     const gl = renderer.getContext();
     const data = {
-      version: 'V12.1 Frame Pacing Alpha',
+      version: 'V12.2 Driver Dynamics Alpha',
       capturedAt: new Date().toISOString(),
       state: state, camera: camMode, car: CAR_MODEL,
       fpsAverage: mean ? +(1000 / mean).toFixed(1) : null,
@@ -9476,6 +9468,7 @@ console.info('[Apex Rush V18] Driver Display do volante redesenhado e sincroniza
       visualBudget:{...visualBudget,updates:visualCadence.report(),postTargetsAllocated:!!post.rtS},
       structuralDamage:{...damageState(player),activeFragments:v610Fragments().length},resourceLifecycle:ownedResources.report(),rearMirrors:rearMirrors.report(),cockpitBudget:{...cockpitBudget,screenSize:wheelRigObj?[wheelRigObj.ctx.canvas.width,wheelRigObj.ctx.canvas.height]:null},benchmark: benchmark.report(),gpuTiming:gpuTimer.report(),environment:{...environmentReport},venue:{...venueReport},crewMotion:{...crewMotionReport},pitService:{...pitServiceVisual.report},
       circuit:{name:TRACKS[TRACK_IDX].n,sector:Math.floor(mod(player.s,L)/(L/3))+1,inPit:!!player.inLim,terrainTiles:scene.children.filter(o=>o.name==='TrackTerrainTile').length,ribbonBatches:scene.userData.ribbonBatches||null},
+      drivingDynamics: { ...player.drivingLoad, steering:player.steer, yawRate:player.yawR, brakeRequested:player.brakeDemandMeasured??0, brakeApplied:player.brakeActualMeasured??0 },
       tyreContact: { compound:TYRE[player.comp].n,temperaturesC:tireTemp4.slice(),wear:tireWear4.slice(),pressure:player._v610Damage?.pressure||[1,1,1,1],front:player.gripFrontMeasured,rear:player.gripRearMeasured,offroad:player.offroad,wheelClearanceBeforeCorrection:player.car.wheelSuspension.map(w=>w.contactGap??null),wheelCorrection:player.car.wheelSuspension.map(w=>w.contactCorrection??null) },
       modelAssets: window.__APEX_MODEL_DIAG || null,
       carsReady: !!window.__carsReady, crewReady: !!window.__crewReady,
@@ -10296,6 +10289,6 @@ const mfd=createMfd(mfdRoot,{
  closeOther(){document.getElementById('v66PitCommands')?.classList.remove('open');}
 });
 const resetRaceBeforeMfd=resetRace;resetRace=function(...args){mfd.setOpen(false);window.__v66NextTyre=null;wheelSt.box=false;return resetRaceBeforeMfd(...args);};
-window.__APEX_RUSH_VERSION__='V12.1 Frame Pacing Alpha';
+window.__APEX_RUSH_VERSION__='V12.2 Driver Dynamics Alpha';
 resetRace();showUI();window.__apxModuleComplete=true;last=performance.now();requestAnimationFrame(frame);
 /*<END>*/
