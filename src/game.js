@@ -1,3 +1,4 @@
+import {SETUP_SCHEMA,setupValue,normalizeSetup,aeroAtSpeed,pressureGrip,topSpeedFactor,wearFactor,brakePressureFactor,engineBrakeFactor} from "./physics/setup-engine.js";
 import {clockSync,interpolatePose} from "./net/sync.js";
 import {createSessionLifecycle,resetDriverSession} from "./core/session-lifecycle.js";
 import {createCockpitArms} from "./animation/cockpit-arms.js";
@@ -2657,10 +2658,11 @@ function stepPlayer(dt, thr, brk, steerIn, hb, ersReq) {
   const sp = Math.abs(vf);
   const [frontTempGrip,rearTempGrip] = axleThermalGrip(tireTemp4,p.comp);
   const meanTempGrip=(frontTempGrip+rearTempGrip)*.5;
-  const baseGrip = (G0 + G1 * sp) * gripMul(p,meanTempGrip) * setupGrip() * (p.offroad ? 0.55 : 1);
+  const aero = aeroAtSpeed(SETUP,sp);
+  const baseGrip = (G0 + G1 * sp) * gripMul(p,meanTempGrip) * pressureGrip(SETUP) * aero.mean * (p.offroad ? 0.55 : 1);
   // Transferência de carga e limite combinado: acelerar/frear também consome parte
   // da capacidade do pneu que poderia ser usada para contornar a curva.
-  const brakeDemand = clamp((brake * BRAKE) / Math.max(baseGrip, 1), 0, 0.92);
+  const brakeDemand = clamp((brake * BRAKE * brakePressureFactor(SETUP)) / Math.max(baseGrip, 1), 0, 0.92);
   // O torque do motor agora ocupa uma parcela mais realista da aderência traseira.
   // Isso deixa a saída de curva mais sensível ao acelerador, sobretudo sem TC.
   const launchFactor = 0.46 + 0.54 * clamp(sp / 55, 0, 1);
@@ -2675,7 +2677,7 @@ function stepPlayer(dt, thr, brk, steerIn, hb, ersReq) {
   // A média térmica já está incluída no baseGrip.
   const frontTyreFactor=frontTempGrip / meanTempGrip * axleWearGrip(0, 1);
   const rearTyreFactor=rearTempGrip / meanTempGrip * axleWearGrip(2, 3);
-  gripFront *= frontTyreFactor; gripRear *= rearTyreFactor;
+  gripFront *= frontTyreFactor * aero.front / aero.mean; gripRear *= rearTyreFactor * aero.rear / aero.mean;
   // Sem ABS, a frente perde capacidade lateral quando os pneus começam a travar.
   if (!wheelSt.abs) gripFront *= 1 - brake * 0.18;
   // Acelerar cedo em curva descarrega a frente e aumenta gradualmente o subesterço.
@@ -2733,14 +2735,14 @@ function stepPlayer(dt, thr, brk, steerIn, hb, ersReq) {
   if (brake > 0.001) {
     if (vf > 0.8) {
       const brakeFade = clamp(1 - Math.max(0, (brakeTemp || 0) - 850) * 0.0008, 0.88, 1);
-      const requestedBrake = BRAKE * brake * brakeFade;
+      const requestedBrake = BRAKE * brake * brakeFade * brakePressureFactor(SETUP);
       // Frenagem e curva compartilham aderência. A transferência de carga aumenta
       // a parcela suportada pelo eixo dianteiro durante a desaceleração.
       const lateralUse = clamp(Math.abs((p.yawR || 0) * vf) / Math.max(baseGrip, 1), 0, 0.95);
       const brakeCornerFactor = Math.sqrt(Math.max(0.45, 1 - lateralUse * lateralUse * 0.45));
       const frontLoadShare = clamp(0.52 + 0.08 * brakeDemand, 0.52, 0.61);
       const frontBrakeShare = clamp((Number(brakeBias) || 56) / 100, 0.45, 0.60);
-      const brakeBalanceFactor = brakeBalanceLimit(frontLoadShare,frontBrakeShare,frontTyreFactor,rearTyreFactor);
+      const brakeBalanceFactor = brakeBalanceLimit(frontLoadShare,frontBrakeShare,frontTyreFactor * aero.front / aero.mean,rearTyreFactor * aero.rear / aero.mean);
       const tyreBrakeLimit = baseGrip * brakeBalanceFactor * (wheelSt.abs ? 0.99 : 0.84) * brakeCornerFactor;
       const actualBrake = Math.min(requestedBrake, tyreBrakeLimit) * mech.brake;
       p.brakeDemandMeasured=requestedBrake; p.brakeActualMeasured=actualBrake;
@@ -2757,7 +2759,7 @@ function stepPlayer(dt, thr, brk, steerIn, hb, ersReq) {
   if (hb) vf -= Math.sign(vf) * Math.min(Math.abs(vf), 14 * dt);
   if (throttle < 0.05 && brake < 0.05) {
     // Freio-motor progressivo: marchas curtas retêm um pouco mais o carro ao aliviar o acelerador.
-    const engineBrake = p.manualDownshifted ? (1.00 + (8 - gear) * 0.045) : 0.9;
+    const engineBrake = (p.manualDownshifted ? (1.00 + (8 - gear) * 0.045) : 0.9) * engineBrakeFactor(SETUP);
     vf -= Math.sign(vf) * Math.min(Math.abs(vf), (engineBrake + 0.028 * Math.abs(vf)) * dt);
   }
   if (p.offroad && Math.abs(vf) > 10) vf -= vf * 1.8 * dt;   // grama
@@ -3228,7 +3230,7 @@ function simulate(dt) {
           sampleTrack(d, T);
           let err = Math.atan2(T.x + T.nx * li - p.x, T.z + T.nz * li - p.z) - p.h;
           while (err > Math.PI) err -= 2 * Math.PI; while (err < -Math.PI) err += 2 * Math.PI;
-          const gr = (G0 + G1 * v) * gripMul(p) * setupGrip();
+          const gr = (G0 + G1 * v) * gripMul(p) * pressureGrip(SETUP) * aeroAtSpeed(SETUP,v).front;
           const rMx = Math.min(v / RMIN, 0.97 * gr / Math.max(v, 1));
           let u = clamp((2 * v * Math.sin(err) / la) / rMx, -1, 1);
           u = inverseSteeringCurve(u,v);
@@ -4679,11 +4681,11 @@ const ENGINE_MAP = [
 
 
 // ---------------------------------------------------------------- GARAGEM (setup do carro do jogador)
-const SETUP = { fw: 6, rw: 6, tp: 22 };   // asas (1–11), pressão (19–26 psi); balanço de freio = brakeBias (45–60)
+const SETUP = normalizeSetup(); // brakeBias remains the live cockpit brake balance
 function setupAeroN() { return (SETUP.fw + SETUP.rw) / 12; }   // 1.0 = setup médio
-function setupGrip()  { return (1 + 0.10 * (setupAeroN() - 1)) * (1 - 0.01 * (SETUP.tp - 22)); }
-function setupTop()   { return (1 - 0.04 * (setupAeroN() - 1)) * (1 + 0.002 * (SETUP.tp - 22)); }
-function setupWear()  { return 1 + 0.03 * (SETUP.tp - 22); }
+function setupGrip()  { return aeroAtSpeed(SETUP,60).mean * pressureGrip(SETUP); }
+function setupTop()   { return topSpeedFactor(SETUP); }
+function setupWear()  { return wearFactor(SETUP); }
 function garageRefresh() {
   const aeroN = setupAeroN(), df = Math.round(40 + (SETUP.fw + SETUP.rw) * 2.6);
   const vTop = Math.round(VMAX * 3.6 * setupTop()), wear = Math.round(TYRE[tyreIdx].rate * 100 * setupWear());
