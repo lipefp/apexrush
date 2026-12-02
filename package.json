@@ -1,6 +1,6 @@
 {
   "name": "apex-rush",
-  "version": "12.0.0-alpha.1",
+  "version": "12.1.0-alpha.1",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,7 +8,7 @@
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0",
     "cdn": "node serve.mjs",
-    "test": "node tests/verify.mjs && node tests/engine.mjs && node tests/contact.mjs && node tests/track.mjs && node tests/ui.mjs && node tests/mfd.mjs && node tests/garage.mjs && node tests/season.mjs && node tests/polish.mjs && node tests/surface-audio.mjs && node tests/environment.mjs && node tests/venue.mjs && node tests/crew.mjs && node tests/pit-service.mjs && node tests/performance-profile.mjs && node tests/wheel-repair.mjs && node tests/cockpit-budget.mjs && node tests/rear-mirrors.mjs && node tests/structural-damage.mjs && node tests/resource-lifecycle.mjs"
+    "test": "node tests/verify.mjs && node tests/engine.mjs && node tests/contact.mjs && node tests/track.mjs && node tests/ui.mjs && node tests/mfd.mjs && node tests/garage.mjs && node tests/season.mjs && node tests/polish.mjs && node tests/surface-audio.mjs && node tests/environment.mjs && node tests/venue.mjs && node tests/crew.mjs && node tests/pit-service.mjs && node tests/performance-profile.mjs && node tests/wheel-repair.mjs && node tests/cockpit-budget.mjs && node tests/rear-mirrors.mjs && node tests/structural-damage.mjs && node tests/resource-lifecycle.mjs && node tests/frame-budget.mjs"
   },
   "dependencies": {
     "three": "0.160.0"

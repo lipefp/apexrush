@@ -1,3 +1,21 @@
+# Apex Rush V12.1 — Frame Pacing Alpha
+
+ZIP completo. Extraia a pasta e execute `start-windows.bat` (1 = Vite local, 2 = CDN). Ou use `npm.cmd install` e `npm.cmd run dev` no PowerShell dentro da pasta com package.json. CDN: `npm.cmd run cdn`, http://localhost:4173.
+
+## Mudanças
+
+- Dois canvases decorativos de tela inteira (linhas de velocidade, gotas, vinhetas de carga) são ocultados no modo leve, GPU integrada e Auto a partir do tier 1. Quando ativos, atualizam até ~30 Hz e ficam ocultos quando não há efeito. Chuva 3D, bandeiras, telemetria, aderência e clima continuam funcionando. Perfis A/B não desativam efeitos por tier, para não misturar as variáveis testadas.
+- Linha de referência renderiza apenas cerca de 320 m adiante, com fade nos últimos 35 m e costura circular. O perfil ideal de velocidade, curvas, IA e assistência permanecem intactos. O minimapa evita leituras de layout em todos os frames e respeita a configuração global de visibilidade.
+- Medidor G atualizado até 10 Hz, altitude até 5 Hz, painel dinâmico até 10 Hz; não desenham quando desativados. O G usa o tempo simulado. Perfil de altitude usa o campo de altura do circuito e fundo pré-renderizado. Painel de cockpit legado, permanentemente oculto, deixou de ser atualizado.
+- Auto FPS não aloca targets de bloom quando não os usa; libera targets ao sair da qualidade alta. Resolução, FOV, física, IA, volante, retrovisores, controles e assets preservados.
+- F10: `visualBudget` mostra efeitos ativos, triângulos da linha e contadores de atualização, `postTargetsAllocated`; `worstFrames` inclui custo CPU por etapa e efeitos ativos do frame correspondente. Amostra recente registra picos reais acima de 250 ms sem truncar.
+
+## Validação
+
+21 scripts automatizados; cadência e costura testadas isoladamente, sem homologação de gameplay. Ganhos reais de FPS, aparência do traçado e build Vite dependem de validação em navegador com WebGL. Não é beta final. Recomenda-se comparar V12.0 e V12.1 no mesmo hardware, circuito, câmera e perfil. Não alteramos a calibração de grip sem um benchmark comparável.
+
+---
+
 # Apex Rush V12.0 — Stability Alpha
 
 Entrega consolidada a partir da V11.7. Contém todas as etapas anteriores, não é atualizador incremental.

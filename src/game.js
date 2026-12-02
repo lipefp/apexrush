@@ -1,3 +1,4 @@
+import {createVisualCadence,decorativeEffectsAllowed,ribbonWindow,ribbonAhead,ribbonAlpha} from "./render/frame-budget.js";
 import {newDamage,impactPlan,applyImpactPlan,damageState,drsFunctional,DAMAGE_LIMITS} from "./physics/structural-damage.js";
 import {createOwnedResources,restoreDamageVisual} from "./render/resource-lifecycle.js";
 import {createRearMirrors} from "./render/rear-mirrors.js";
@@ -144,6 +145,9 @@ const gpuTimer=createGpuTimer(renderer.getContext());
 const ownedResources=createOwnedResources();
 const lowEndIntegrated=isLowEndIntegrated(renderer.getContext());
 const performanceProfile=createPerformanceProfile({integrated:lowEndIntegrated});
+const visualCadence=createVisualCadence();
+const visualBudget={racingLineTriangles:0,racingLineFullTriangles:0,peripheralFx:false,loadFx:false};
+function decorativeFxAllowed(){return decorativeEffectsAllowed(performanceProfile.settings(perfAuto,v612Tier),perfAuto,v612Tier,quality);}
 const cockpitBudget={autoDetected:lowEndIntegrated,shaderWarmup:{status:"pending"},screenUploads:0,sourceTriangles:0,triangles:0,rearHidden:0};
 let quality = 1;                                      // 0 leve, 1 alto (pós-processamento)
 let perfAuto = false;                                  // 2 = Auto FPS, ajuste só da carga de renderização
@@ -1963,7 +1967,7 @@ function raceControlUpdateRacer(r, fullyOutside, dt, isPlayer = false) {
 // Reinicia todo o estado da corrida. Nenhum objeto 3D, listener ou nó de áudio é recriado aqui.
 function resetRace() {
   hideMechanics();
-  benchmark.reset(); gpuTimer.reset(); rearMirrors.resetStats(); simClock.reset(); simulationDt=0; weather.restart(); wet=weather.wet; weatherPaintAt=-Infinity;
+  benchmark.reset(); gpuTimer.reset(); rearMirrors.resetStats(); visualCadence.reset(); simClock.reset(); simulationDt=0; weather.restart(); wet=weather.wet; weatherPaintAt=-Infinity;
   v610ClearFragments();
   if (window.__apxPitSession) { const banner=document.getElementById("qualiBanner"); if(banner)banner.style.display="none"; }
   window.__apxPitSession = null; window.__apxV6RaceReturn=false;
@@ -3554,8 +3558,9 @@ let mapSc = 1, mapOx = 0, mapOz = 0;
 }
 let v611MapLast=-Infinity;
 function drawMap() {
-  if (!mapCtx || document.body.classList.contains('apxV16Off-map') || mapCv.offsetWidth===0) return;
+  if (!mapCtx || document.body.classList.contains('apxV16Off-map') || document.body.classList.contains('hudoff-map')) return;
   const now=performance.now();if(now-v611MapLast<83)return;v611MapLast=now;
+  if(mapCv.offsetWidth===0)return;
   mapCtx.clearRect(0, 0, 150, 150); mapCtx.drawImage(mapBase, 0, 0);
   for (let i = racers.length - 1; i >= 0; i--) {
     const r = racers[i];
@@ -4339,13 +4344,14 @@ function setQuality(q) {
   perfAuto = (q === 2);
   quality = (q === 0) ? 0 : 1; // mantém compatibilidade com todos os módulos existentes
   perfScale = 1; v612Tier=0; v612ShadowAt=-Infinity; renderer.shadowMap.needsUpdate=true; perfAvgMs = 16.7; perfAdjustElapsed = 0; perfSlowWindows = 0; perfFastWindows = 0;
-  if (quality && !post.rtS) {
+  if (quality && !perfAuto && !post.rtS) {
     // O canvas principal já usa MSAA; não duplicar MSAA caro nos render targets do pós-processamento.
     post.rtS = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 0 });
     post.rtA = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
     post.rtB = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
   }
-  post.on = !!quality;
+  post.on=!!quality&&!perfAuto;
+  if(!post.on&&post.rtS){for(const name of ['rtS','rtA','rtB']){post[name].dispose();post[name]=null;}matBright.uniforms.tDiffuse.value=null;matBlur.uniforms.tDiffuse.value=null;matComp.uniforms.tScene.value=null;matComp.uniforms.tBloom.value=null;}
   performanceProfile.resetQuality(perfAuto); performanceProfile.applyRoad([WX.road,WX.pitRoad],perfAuto);
   renderer.shadowMap.enabled = performanceProfile.settings(perfAuto,v612Tier).shadows; // evita compilar variante cara no Auto integrado
   const sm = quality ? 1024 : 512;
@@ -4421,7 +4427,7 @@ function frame(now) {
   // nem deixar a simulação presa numa única imagem.
   try { if (!(state===ST.TITLE && window.__v66ShowroomActive && window.__v66ShowroomActive())) withRenderPoses(()=>updateVisuals(dt)); }
   catch (err) { benchmark.error("__apxVisualFrameError",err); }
-  try { if(state!==ST.TITLE) { updateRacingLineFrame(now); updateCrewFrame(); } else { if(mechActive)hideMechanics(); _crewT=now; } }
+  try { if(state!==ST.TITLE) { updateRacingLineFrame(now); updateCrewFrame(); } else { RL.mesh.visible=false;visualBudget.racingLineTriangles=0;if(mechActive)hideMechanics(); _crewT=now; } }
   catch (err) { benchmark.error("auxiliary",err); }
   const v612AfterVisual=performance.now();
   try { apxNetTick(dt); }
@@ -4436,8 +4442,9 @@ function frame(now) {
   const gpuSample=state===ST.PLAYING&&started&&!document.hidden&&performanceProfile.ready(now)&&rearMirrors.ready(now)&&gpuTimer.begin();
   try { renderFrame(rawFrameMs); }
   catch (err) { benchmark.error("__apxRenderFrameError",err); } finally { if(gpuSample)gpuTimer.end(); }
-  if(!document.hidden&&state===ST.PLAYING&&started&&raceTime>2&&performanceProfile.ready(now)&&rearMirrors.ready(now))priorFrameSample={generation:benchmark.generation,metrics:{calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,camera:camMode,zone:player.inLim?'pit':('S'+(Math.floor(mod(player.s,L)/(L/3))+1)),tier:v612Tier,shadows:renderer.shadowMap.enabled,profile:performanceProfile.settings(perfAuto,v612Tier).mode,mirrors:rearMirrors.active}};
+  if(!document.hidden&&state===ST.PLAYING&&started&&raceTime>2&&performanceProfile.ready(now)&&rearMirrors.ready(now))priorFrameSample={generation:benchmark.generation,metrics:{calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,camera:camMode,zone:player.inLim?'pit':('S'+(Math.floor(mod(player.s,L)/(L/3))+1)),tier:v612Tier,shadows:renderer.shadowMap.enabled,profile:performanceProfile.settings(perfAuto,v612Tier).mode,mirrors:rearMirrors.active,peripheralFx:visualBudget.peripheralFx,loadFx:visualBudget.loadFx,racingLineTriangles:visualBudget.racingLineTriangles}};
   const v612End=performance.now();
+  if(priorFrameSample){const round=x=>Math.round(x*100)/100;priorFrameSample.metrics.cpu={sim:round(v612AfterSim-v612Start),visual:round(v612AfterVisual-v612AfterSim),extras:round(v612AfterExtras-v612AfterVisual),render:round(v612End-v612AfterExtras),total:round(v612End-v612Start)};}
   v612CPU.sim+=(v612AfterSim-v612Start-v612CPU.sim)*.06;
   v612CPU.visual+=(v612AfterVisual-v612AfterSim-v612CPU.visual)*.06;
   v612CPU.extras+=(v612AfterExtras-v612AfterVisual-v612CPU.extras)*.06;
@@ -6444,7 +6451,7 @@ const RL = (() => {
   }
   for (let pass = 0; pass < 2; pass++) for (let i = N - 1; i >= 0; i--) va[i] = Math.min(va[i], Math.sqrt(va[(i + 1) % N] ** 2 + 2 * BRAKE * 0.8 * DS));
   // malha: fita de 0,8 m, uma fatia a cada ~2 m
-  const STEP = 2, M = Math.ceil(L / STEP), pos = new Float32Array(M * 6), col = new Float32Array(M * 8), idx = [], o = {};
+  const M = Math.ceil(L / 2), STEP = L / M, pos = new Float32Array(M * 6), col = new Float32Array(M * 8), idx = [], o = {};
   const latAt = d => { const f = mod(d, L) / DS; let i = Math.floor(f); const t = f - i; i %= N; return lat[i] + (lat[(i + 1) % N] - lat[i]) * t; };
   for (let k = 0; k < M; k++) {
     const d = k * STEP; sampleTrack(d, o); const l = latAt(d);
@@ -6454,7 +6461,8 @@ const RL = (() => {
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  const cAttr = new THREE.BufferAttribute(col, 4); g.setAttribute('color', cAttr); g.setIndex(idx);
+  const cAttr = new THREE.BufferAttribute(col, 4); cAttr.setUsage(THREE.DynamicDrawUsage);g.setAttribute('color', cAttr); g.setIndex(idx.concat(idx));g.setDrawRange(0,0);
+  visualBudget.racingLineFullTriangles=M*2;
   const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
   mesh.renderOrder = 2; mesh.frustumCulled = false; scene.add(mesh);
   const vaAt = d => { const f = mod(d, L) / DS; let i = Math.floor(f); const t = f - i; i %= N; return va[i] + (va[(i + 1) % N] - va[i]) * t; };
@@ -6462,26 +6470,23 @@ const RL = (() => {
 })();
 function updateRacingLine() {
   const on = rlineMode > 0 && (state === ST.PLAYING || state === ST.PAUSED);
-  RL.mesh.visible = on; if (!on) return;
-  const p = player, v = Math.hypot(p.vx, p.vz), s0 = mod(p.dist, L), col = RL.cAttr.array;
-  for (let k = 0; k < RL.M; k++) {
-    const d = k * RL.STEP; let ahead = mod(d - s0, L);
-    const va = RL.vaAt(d);
-    let r, g, bl, al;
-    if (ahead < 320) {                                 // à frente: chegaria ali mais rápido do que o traçado permite?
-      const arrive = Math.min(VMAX, Math.sqrt(v * v + ACC * ahead));   // seguindo no acelerador até lá
-      if (arrive > va + 1.5) { r = 0.95; g = 0.12; bl = 0.1; }      // freie
-      else if (arrive > va - 7 && va < VMAX - 2) { r = 1; g = 0.78; bl = 0.1; }   // alivie
-      else { r = 0.15; g = 0.9; bl = 0.35; }                       // acelere
-    } else {                                           // longe: cor fixa pelo perfil do traçado
-      const brk = va < RL.vaAt(d - 30) - 3;
-      if (brk) { r = 0.95; g = 0.12; bl = 0.1; } else if (va < VMAX * 0.82) { r = 1; g = 0.78; bl = 0.1; } else { r = 0.15; g = 0.9; bl = 0.35; }
-    }
-    al = (rlineMode === 1 && g > 0.85) ? 0 : 0.7;   // "só freadas": esconde os trechos verdes
-    if (ahead > L - 15) al = 0;                       // nada logo atrás do carro
-    col.set([r, g, bl, al, r, g, bl, al], k * 8);
+  RL.mesh.visible = on; if (!on){visualBudget.racingLineTriangles=0;return;}
+  const p = player, v = Math.hypot(p.vx,p.vz), col=RL.cAttr.array;
+  const plan=ribbonWindow(p.dist,L,RL.M,320);
+  RL.mesh.geometry.setDrawRange(plan.offset,plan.indexCount);
+  visualBudget.racingLineTriangles=plan.count*2;
+  // Include the final edge's vertices, including the seam at start/finish.
+  for(let j=0;j<=plan.count&&j<RL.M;j++){
+    const k=(plan.first+j)%RL.M,d=k*RL.STEP,ahead=Math.max(0,ribbonAhead(j,plan));
+    const va=RL.vaAt(d),arrive=Math.min(VMAX,Math.sqrt(v*v+ACC*ahead));
+    let r,g,bl;
+    if(arrive>va+1.5){r=.95;g=.12;bl=.1;}
+    else if(arrive>va-7&&va<VMAX-2){r=1;g=.78;bl=.1;}
+    else{r=.15;g=.9;bl=.35;}
+    const al=(rlineMode===1&&g>.85?0:.7)*ribbonAlpha(ahead,320),o=k*8;
+    col[o]=col[o+4]=r;col[o+1]=col[o+5]=g;col[o+2]=col[o+6]=bl;col[o+3]=col[o+7]=al;
   }
-  RL.cAttr.needsUpdate = true;
+  RL.cAttr.needsUpdate=true;
 }
 let _rlT = 0;
 function updateRacingLineFrame(t) { if (t - _rlT >= 90) { _rlT = t; updateRacingLine(); } }
@@ -6675,7 +6680,7 @@ _extrasFrameFn = function(dt) {
   if ((player.tyreTemp > 0.92 || tireTemp4.some(t => t > 112)) && Math.hypot(player.vx, player.vz) > 15 && Math.random() < 0.002) radio('Pneus superaquecendo! Alivie a derrapagem.', 'warn', 12);
   if (player.tyreTemp > 0.6 && player.tyreTemp < 0.8 && Math.random() < 0.001) radio('Pneus na temperatura ideal. Bom ritmo.', 'pb', 30);
 
-  updateCockpitHud();
+  // Painel legado oculto por CSS: dados já estão no volante e no MFD.
 };
 
 // gripMul e stepPlayer são function declarations; modificações são feitas via _extrasFrameFn
@@ -6774,10 +6779,9 @@ function renderGfHud() {
   const lonCol = gLon < -2 ? '#ff2a1f' : gLon > 1.5 ? '#ffd21a' : '#27d679';
   // Atualiza texto abaixo do canvas (usar span persistente)
   let txt = gfHud.querySelector('.gftxt');
-  if (!txt) { txt = document.createElement('div'); txt.className = 'gftxt'; gfHud.appendChild(txt); }
-  txt.innerHTML = `<span style="color:${latCol}">LAT ${gLat >= 0 ? '+' : ''}${gLat.toFixed(2)}G</span><br>` +
-    `<span style="color:${lonCol}">LON ${gLon >= 0 ? '+' : ''}${gLon.toFixed(2)}G</span><br>` +
-    `<span style="color:#9aa3b2">TOTAL ${aG}G</span>`;
+  if(!txt){txt=document.createElement('div');txt.className='gftxt';for(let i=0;i<3;i++)txt.appendChild(document.createElement('div'));gfHud.appendChild(txt);}
+  const [lat,lon,total]=txt.children;lat.style.color=latCol;lon.style.color=lonCol;total.style.color='#9aa3b2';
+  lat.textContent=`LAT ${gLat>=0?'+':''}${gLat.toFixed(2)}G`;lon.textContent=`LON ${gLon>=0?'+':''}${gLon.toFixed(2)}G`;total.textContent=`TOTAL ${aG}G`;
 }
 
 // ---------------------------------------------------------------- 2. CORNER NAME BANNERS
@@ -6823,7 +6827,7 @@ function checkCornerBanner(dt) {
 }
 
 // ---------------------------------------------------------------- 3. ALTITUDE GRAPH OVERLAY
-// Gera perfil de altitude sintético a partir das curvaturas (simulado — a pista é 2D, mas a curvatura sugere subida/descida)
+// Perfil de altitude do terreno efetivamente utilizado pelo jogo.
 const altCanvas = document.createElement('canvas');
 altCanvas.width = 200; altCanvas.height = 56; altCanvas.id = 'altGraph';
 altCanvas.style.cssText = `position:fixed;left:clamp(16px,3vw,32px);top:clamp(80px,13vh,110px);
@@ -6831,44 +6835,24 @@ altCanvas.style.cssText = `position:fixed;left:clamp(16px,3vw,32px);top:clamp(80
 document.body.appendChild(altCanvas);
 const altCtx = altCanvas.getContext('2d');
 
-// Gera altitude suavizada a partir das curvaturas (integra KS como inclinação)
-const ALT_PROFILE = new Float32Array(N);
+// Perfil real do terreno usado pelo carro, com fundo estático reutilizado.
+const ALT_PROFILE = Float32Array.from({length:N},(_,i)=>groundH(PX[i],PZ[i]));
+let altMin=Infinity,altMax=-Infinity;
+for(const y of ALT_PROFILE){altMin=Math.min(altMin,y);altMax=Math.max(altMax,y);}
+const altY=i=>48-(ALT_PROFILE[i]-altMin)/Math.max(.01,altMax-altMin)*40;
+const altitudeBase=document.createElement('canvas');altitudeBase.width=200;altitudeBase.height=56;
 {
-  let acc = 0;
-  for (let i = 0; i < N; i++) { acc += KS[i] * 0.4; ALT_PROFILE[i] = acc; }
-  // centraliza
-  let mn = Infinity, mx = -Infinity;
-  for (let i = 0; i < N; i++) { mn = Math.min(mn, ALT_PROFILE[i]); mx = Math.max(mx, ALT_PROFILE[i]); }
-  for (let i = 0; i < N; i++) ALT_PROFILE[i] = (ALT_PROFILE[i] - mn) / Math.max(0.01, mx - mn);
+ const c=altitudeBase.getContext('2d');c.fillStyle='rgba(6,8,14,.78)';c.beginPath();c.roundRect(0,0,200,56,6);c.fill();
+ c.beginPath();for(let j=0;j<=200;j++){const i=Math.min(N-1,Math.floor(j/200*N)),y=altY(i);if(j===0)c.moveTo(j,y);else c.lineTo(j,y);}
+ c.strokeStyle='#27d679';c.lineWidth=1.5;c.stroke();c.lineTo(200,56);c.lineTo(0,56);c.closePath();c.fillStyle='rgba(39,214,121,.12)';c.fill();
+ c.fillStyle='#9aa3b2';c.font='8px Arial,sans-serif';c.fillText('ALTITUDE',6,11);
 }
-
 function drawAltGraph() {
-  if (state !== ST.PLAYING || !started) { altCanvas.style.display = 'none'; return; }
-  altCanvas.style.display = 'block';
-  const W = 200, H = 56, c = altCtx;
-  c.clearRect(0, 0, W, H);
-  c.fillStyle = 'rgba(6,8,14,.78)';
-  c.beginPath(); c.roundRect(0, 0, W, H, 6); c.fill();
-  // linha de altitude
-  c.beginPath();
-  for (let j = 0; j < N; j++) {
-    const sx = j / N * W;
-    const sy = H - 8 - ALT_PROFILE[j] * (H - 16);
-    j === 0 ? c.moveTo(sx, sy) : c.lineTo(sx, sy);
-  }
-  c.strokeStyle = '#27d679'; c.lineWidth = 1.5; c.stroke();
-  // preenchimento
-  c.lineTo(W, H); c.lineTo(0, H); c.closePath();
-  c.fillStyle = 'rgba(39,214,121,.12)'; c.fill();
-  // posição do player
-  const pi = Math.round(mod(player.dist, L) / DS) % N;
-  const px = pi / N * W;
-  const py = H - 8 - ALT_PROFILE[pi] * (H - 16);
-  c.beginPath(); c.arc(px, py, 4, 0, 6.283);
-  c.fillStyle = '#e10600'; c.fill();
-  // label
-  c.fillStyle = '#9aa3b2'; c.font = '8px Orbitron,monospace'; c.textAlign = 'left';
-  c.fillText('ALTITUDE', 6, 11);
+  if(state!==ST.PLAYING||!started){altCanvas.style.display='none';return;}
+  altCanvas.style.display='block';
+  const pi=Math.round(mod(player.dist,L)/DS)%N;
+  altCtx.clearRect(0,0,200,56);altCtx.drawImage(altitudeBase,0,0);
+  altCtx.beginPath();altCtx.arc(pi/N*200,altY(pi),4,0,6.283);altCtx.fillStyle='#e10600';altCtx.fill();
 }
 
 // ---------------------------------------------------------------- 4. GIROSCÓPIO MOBILE
@@ -7034,12 +7018,17 @@ window._onCrossLine = () => {
 const _prevExtras = _extrasFrameFn;
 _extrasFrameFn = function(dt) {
   _prevExtras(dt);
-  updateGForce(dt);
-  renderGfHud();
-  drawAltGraph();
+  if(state===ST.PLAYING&&started&&simulationDt>0)updateGForce(simulationDt);
+  else if(state!==ST.PLAYING||!started){_prevVf=player.vf||0;_prevVl=player.vl||0;gLat=gLon=0;}
+  const t=performance.now(),body=document.body.classList,data=!body.contains('apxV16Off-data');
+  const live=state===ST.PLAYING&&started;
+  if(!live){gfHud.style.display='none';altCanvas.style.display='none';}
+  if(visualCadence.due('gMeter',t,100,live&&data&&!body.contains('hudoff-gfHud')))renderGfHud();
+  if(visualCadence.due('altitude',t,200,live&&data&&!body.contains('hudoff-altGraph')))drawAltGraph();
   checkCornerBanner(dt);
   updateGhost(dt);
-  renderGhostDelta();
+  if(!live||!ghostActive)renderGhostDelta();
+  else if(visualCadence.due('ghostDelta',t,100,!body.contains('apxV16Off-delta')))renderGhostDelta();
   applyGyroControls(dt);
 };
 
@@ -8598,18 +8587,19 @@ function updateCrewFrame() {
     seed: i * 1.73 + Math.random() * 4
   }));
   const streakCount = quality ? 22 : 12;
+  let fxElapsed=0;fxCanvas.style.display="none";
   const oldExtras = _extrasFrameFn;
   _extrasFrameFn = function apxV12Frame(dt) {
     if (oldExtras) oldExtras(dt);
     try {
       if (!fxCtx) return;
-      fxCtx.clearRect(0, 0, fxW, fxH);
-      const active = state === ST.PLAYING && started && state !== ST.PAUSED;
-      if (!active) return;
-
-      const speed = Math.hypot(player.vx || 0, player.vz || 0); // m/s
-      const speedFx = clamp((speed - 36) / 42, 0, 1);
-      const cockpit = camMode === 2;
+      const speed=Math.hypot(player.vx||0,player.vz||0),speedFx=clamp((speed-36)/42,0,1),cockpit=camMode===2;
+      const active=state===ST.PLAYING&&started&&decorativeFxAllowed()&&(speedFx>.015||(cockpit&&wet)||(player.kerb&&speed>30));
+      visualBudget.peripheralFx=!!active;
+      if(!active){if(fxCanvas.style.display!=='none'){fxCanvas.style.display='none';fxCtx.clearRect(0,0,fxW,fxH);}fxElapsed=0;visualCadence.due('peripheralFx',0,33,false);return;}
+      fxCanvas.style.display='block';fxElapsed+=dt;
+      if(!visualCadence.due('peripheralFx',performance.now(),33))return;
+      dt=Math.min(.12,fxElapsed);fxElapsed=0;fxCtx.clearRect(0,0,fxW,fxH);
 
       // Linhas periféricas de velocidade: deixam o centro e HUD limpos.
       if (speedFx > 0.015) {
@@ -8939,7 +8929,8 @@ function updateCrewFrame() {
     <div class="v14Temps"><span>FREIOS <b data-v14="brakeTemp">0°C</b></span><span>PNEUS <b data-v14="tyreTemp">0°C</b></span></div>
   `;
   document.body.appendChild(panel);
-  const el = key => panel.querySelector(`[data-v14="${key}"]`);
+  const elements=new Map(Array.from(panel.querySelectorAll("[data-v14]"),n=>[n.dataset.v14,n]));
+  const el=key=>elements.get(key);
 
   // Vinheta lateral muito discreta: reforça a direção da carga sem cobrir o centro.
   const fx = document.createElement('canvas');
@@ -8960,16 +8951,18 @@ function updateCrewFrame() {
   window.addEventListener('resize', resize, { passive: true });
   resize();
 
-  let filteredLoad = 0;
+  let filteredLoad = 0;fx.style.display="none";
   function updateV14(dt) {
     const active = state === ST.PLAYING && started && !document.hidden;
     if (!active) {
       panel.classList.remove('live');
-      if (ctx) ctx.clearRect(0, 0, w, h);
+      if(fx.style.display!=='none'){fx.style.display='none';if(ctx)ctx.clearRect(0,0,w,h);}
+      visualBudget.loadFx=false;visualCadence.due('loadFx',0,33,false);visualCadence.due('dynamicTelemetry',0,100,false);
       filteredLoad = 0;
       return;
     }
-    panel.classList.add('live');
+    const showData=!document.body.classList.contains('apxV16Off-data');
+    panel.classList.toggle('live',showData);
 
     const vf = Number(player.vf) || 0;
     const vl = Number(player.vl) || 0;
@@ -8988,6 +8981,7 @@ function updateCrewFrame() {
     const loadPct = Math.round(filteredLoad * 100);
     const status = player.kerb ? 'ZEBRA' : filteredLoad > 0.82 ? 'CARGA ALTA' : slipDeg > 9 ? 'DERIVA' : filteredLoad > 0.55 ? 'ATENÇÃO' : 'ESTÁVEL';
     const loadColor = filteredLoad > 0.82 ? '#ff716b' : filteredLoad > 0.55 ? '#ffd166' : '#62d9e9';
+    if(visualCadence.due('dynamicTelemetry',performance.now(),100,showData)){
     el('lat').textContent = `${lateralG >= 0 ? '+' : ''}${lateralG.toFixed(1)}`;
     el('slip').textContent = slipDeg.toFixed(1);
     el('state').textContent = status;
@@ -9003,11 +8997,16 @@ function updateCrewFrame() {
     const tyreAvg = tyres.length ? tyres.reduce((sum, x) => sum + x, 0) / tyres.length : (Number(player.tyreTemp) || 0) * 100;
     el('brakeTemp').textContent = `${Math.round(bt)}°C`;
     el('tyreTemp').textContent = `${Math.round(Math.max(0, tyreAvg))}°C`;
+    }
 
     // Feedback de carga nas bordas, com intensidade limitada e sem blur pesado.
-    if (ctx) {
-      ctx.clearRect(0, 0, w, h);
-      const speed = Math.hypot(Number(player.vx) || 0, Number(player.vz) || 0);
+    const speed=Math.hypot(Number(player.vx)||0,Number(player.vz)||0);
+    const effect=!!ctx&&decorativeFxAllowed()&&((speed>18&&filteredLoad>.28)||(brake>.72&&speed>25));
+    visualBudget.loadFx=effect;
+    if(!effect){if(fx.style.display!=='none'){fx.style.display='none';if(ctx)ctx.clearRect(0,0,w,h);}visualCadence.due('loadFx',0,33,false);return;}
+    fx.style.display='block';
+    if(ctx&&visualCadence.due('loadFx',performance.now(),33)){
+      ctx.clearRect(0,0,w,h);
       if (speed > 18 && filteredLoad > 0.28) {
         const side = lateralG >= 0 ? 1 : -1;
         const x = side > 0 ? w : 0;
@@ -9414,7 +9413,7 @@ console.info('[Apex Rush V18] Driver Display do volante redesenhado e sincroniza
   panel.id = 'apxV20Diag';
   panel.setAttribute('aria-label', 'Monitor técnico Apex Rush');
   panel.innerHTML = `
-    <div class="v20d-head"><div class="v20d-title">APEX RUSH · V12.0</div><div class="v20d-actions"><button type="button" data-v20="copy">COPIAR</button><button type="button" data-v20="close">FECHAR</button></div></div>
+    <div class="v20d-head"><div class="v20d-title">APEX RUSH · V12.1</div><div class="v20d-actions"><button type="button" data-v20="copy">COPIAR</button><button type="button" data-v20="close">FECHAR</button></div></div>
     <div class="v20d-grid">
       <div class="v20d-card"><div class="v20d-label">FPS médio</div><div class="v20d-value" data-v20="fps">—</div><div class="v20d-sub" data-v20="low">5% low aprox. —</div></div>
       <div class="v20d-card"><div class="v20d-label">Frame time</div><div class="v20d-value" data-v20="frame">—</div><div class="v20d-sub" data-v20="avg">média —</div></div>
@@ -9461,7 +9460,7 @@ console.info('[Apex Rush V18] Driver Display do volante redesenhado e sincroniza
     const p95 = sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] : 0;
     const gl = renderer.getContext();
     const data = {
-      version: 'V12.0 Stability Alpha',
+      version: 'V12.1 Frame Pacing Alpha',
       capturedAt: new Date().toISOString(),
       state: state, camera: camMode, car: CAR_MODEL,
       fpsAverage: mean ? +(1000 / mean).toFixed(1) : null,
@@ -9474,6 +9473,7 @@ console.info('[Apex Rush V18] Driver Display do volante redesenhado e sincroniza
         pixelRatio: +renderer.getPixelRatio().toFixed(2), scale: +perfScale.toFixed(2), shadows: !!renderer.shadowMap.enabled,
         buffer: (() => { const v = new THREE.Vector2(); renderer.getDrawingBufferSize(v); return [v.x, v.y]; })() },
       surfaceMaterial:surfaceMaps?"PBR-CC0":"procedural-fallback", periodicTasks: maintenance.size, simulation:{outerHz:60,physicsHz:120,ticks:simClock.ticks,droppedSeconds:+simClock.droppedSeconds.toFixed(3)}, weather:{rain:weather.rain,water:weather.water,forecast:weather.forecast()}, distanceLOD:{batches:distanceBatches?.length||0,sourceTriangles:distanceBatches?.sourceTriangles||0,triangles:distanceBatches?.triangles||0,active:ais.filter(a=>a.car._distanceActive).length},
+      visualBudget:{...visualBudget,updates:visualCadence.report(),postTargetsAllocated:!!post.rtS},
       structuralDamage:{...damageState(player),activeFragments:v610Fragments().length},resourceLifecycle:ownedResources.report(),rearMirrors:rearMirrors.report(),cockpitBudget:{...cockpitBudget,screenSize:wheelRigObj?[wheelRigObj.ctx.canvas.width,wheelRigObj.ctx.canvas.height]:null},benchmark: benchmark.report(),gpuTiming:gpuTimer.report(),environment:{...environmentReport},venue:{...venueReport},crewMotion:{...crewMotionReport},pitService:{...pitServiceVisual.report},
       circuit:{name:TRACKS[TRACK_IDX].n,sector:Math.floor(mod(player.s,L)/(L/3))+1,inPit:!!player.inLim,terrainTiles:scene.children.filter(o=>o.name==='TrackTerrainTile').length,ribbonBatches:scene.userData.ribbonBatches||null},
       tyreContact: { compound:TYRE[player.comp].n,temperaturesC:tireTemp4.slice(),wear:tireWear4.slice(),pressure:player._v610Damage?.pressure||[1,1,1,1],front:player.gripFrontMeasured,rear:player.gripRearMeasured,offroad:player.offroad,wheelClearanceBeforeCorrection:player.car.wheelSuspension.map(w=>w.contactGap??null),wheelCorrection:player.car.wheelSuspension.map(w=>w.contactCorrection??null) },
@@ -9528,10 +9528,10 @@ console.info('[Apex Rush V18] Driver Display do volante redesenhado e sincroniza
   function updateV20Diagnostics(now, frameMs) {
     if (performanceProfile.ready(now) && rearMirrors.ready(now) && Number.isFinite(frameMs) && frameMs > 0) {
       lastFrameMs = frameMs;
-      frameTimes[frameCursor] = Math.min(250, frameMs);
+      frameTimes[frameCursor] = frameMs;
       frameCursor = (frameCursor + 1) % frameTimes.length;
       frameCount = Math.min(frameTimes.length, frameCount + 1);
-      avgFrameMs += (Math.min(250, frameMs) - avgFrameMs) * 0.035;
+      avgFrameMs += (frameMs - avgFrameMs) * 0.035;
       worstFrameMs = Math.max(worstFrameMs * 0.992, frameMs);
     }
     if (!diagOpen || now - lastUiAt < 300) return;
@@ -10296,6 +10296,6 @@ const mfd=createMfd(mfdRoot,{
  closeOther(){document.getElementById('v66PitCommands')?.classList.remove('open');}
 });
 const resetRaceBeforeMfd=resetRace;resetRace=function(...args){mfd.setOpen(false);window.__v66NextTyre=null;wheelSt.box=false;return resetRaceBeforeMfd(...args);};
-window.__APEX_RUSH_VERSION__='V12.0 Stability Alpha';
+window.__APEX_RUSH_VERSION__='V12.1 Frame Pacing Alpha';
 resetRace();showUI();window.__apxModuleComplete=true;last=performance.now();requestAnimationFrame(frame);
 /*<END>*/
