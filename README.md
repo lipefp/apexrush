@@ -1,3 +1,21 @@
+# V11.7 — Rear View Alpha
+
+Atualização sobre a V11.6: retrovisores funcionais nas duas superfícies reais do F26, com câmeras independentes apontadas para trás e ligeiramente para fora. Não há painel adicional na HUD. Aproximação de câmera, não reflexão óptica planar exata; a própria carroceria do jogador não é desenhada no passe auxiliar.
+
+- F10 → RETROVISORES F26: AUTO, DESLIGADOS, LIGADOS. Preferência local persistente. Auto desliga em Intel UHD/HD detectada ou perfil integrado, nos testes A/B, com tier >= 2 ou sem folga de frame time. Exige 2 s de estabilidade para ligar, e aguarda 10 s após exceder o orçamento enquanto ativo. O perfil manual ligado limita a atualização a 2 Hz por espelho no orçamento reduzido ou 4 Hz por espelho no normal. Não use o modo manual em benchmarks de base sem registrar a escolha.
+- Dois targets de 192×64, sem mipmaps e sem MSAA adicional, alocados sob demanda; máximo um passe adicional por frame e oito passes por segundo, alternando os lados. Limite de visibilidade de 160 m. Sombras reutilizadas, sem atualização adicional; carro do jogador temporariamente oculto para evitar feedback da textura e renderizar a cena atrás. Visibilidade, render target e estado de sombras restaurados em finally; a falha desativa os retrovisores, registra erro e mantém o jogo.
+- Só roda em cockpit, durante sessão iniciada, fora da câmera de pit, sem pausa ou aba oculta. Modelos sem as duas superfícies nomeadas usam aparência original. Materiais e geometrias do GLB são restaurados ao desligar e recursos próprios liberados ao substituir o modelo. Nenhum novo asset, timer ou loop RAF. A resolução principal, física, FOV, volante e controles permanecem iguais à V11.6.
+- F10 → rearMirrors: estado, modo, motivo, superfícies, alocações, quantidade de passes, chamadas e triângulos no último passe, tempo de envio na CPU (não tempo GPU). Contadores globais de renderização incluem os passes extras. Trocar modo reinicia medições e descarta os primeiros 3 s. O histórico do benchmark deve ser exportado separadamente para cada modo.
+- Validação: npm test (18 scripts), UV projetada sobre os vértices reais do GLB, orçamento e restauração/descarte em renderizador mock, 20 alternâncias. Projeção nominal das superfícies dentro do FOV de 58°, sem teste de oclusão na cena real. Sem build Vite ou gameplay WebGL confirmado (DNS/CDN indisponível no ambiente). Não há medições de FPS desta atualização. Retrovisores podem ter atraso perceptível, especialmente no modo de orçamento reduzido. Piloto rigado, ciclo de vida integral e danos adicionais continuam pendentes.
+
+## Executar
+
+Na pasta extraída que contém package.json: `npm run cdn` (http://localhost:4173) ou `npm install && npm run dev`. No Windows, `start-windows.bat`.
+
+Para testar no NUC: Red Bull Ring, seco, cockpit, perfil GPU INTEGRADA. Primeiro compare com retrovisores DESLIGADOS; depois LIGADOS no mesmo trecho (60 s cada). Envie os relatórios F10. Auto é a recomendação para jogar.
+
+---
+
 # V11.6 — Render Performance Alpha
 
 Atualização sobre a V11.5.2 para o NUC com Intel UHD 630. Execute `npm run cdn` ou `npm install && npm run dev` na pasta que contém `package.json`. Windows: `start-windows.bat`.

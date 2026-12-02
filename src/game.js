@@ -1,3 +1,4 @@
+import {createRearMirrors} from "./render/rear-mirrors.js";
 import {isLowEndIntegrated,displayInterval,distanceThreshold,prepareShaders} from "./render/cockpit-budget.js";
 import {repairWheelGeometry} from "./render/wheel-repair.js";
 import {createPerformanceProfile} from "./render/performance-profile.js";
@@ -148,6 +149,8 @@ let perfAvgMs = 16.7, perfAdjustElapsed = 0;
 let perfSlowWindows = 0, perfFastWindows = 0;
 
 const scene = new THREE.Scene();
+const rearMirrors=createRearMirrors(THREE,renderer,scene,{mode:(()=>{try{return localStorage.getItem('apex_rear_mirrors')||'auto';}catch{return 'auto';}})(),onError:e=>benchmark.error('rear-mirrors',e)});
+
 const HORIZON = 0xb4d2ec;
 scene.fog = new THREE.Fog(HORIZON, 280, 1400);
 const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.15, 2600);
@@ -1952,7 +1955,7 @@ function raceControlUpdateRacer(r, fullyOutside, dt, isPlayer = false) {
 // Reinicia todo o estado da corrida. Nenhum objeto 3D, listener ou nó de áudio é recriado aqui.
 function resetRace() {
   hideMechanics();
-  benchmark.reset(); gpuTimer.reset(); simClock.reset(); simulationDt=0; weather.restart(); wet=weather.wet; weatherPaintAt=-Infinity;
+  benchmark.reset(); gpuTimer.reset(); rearMirrors.resetStats(); simClock.reset(); simulationDt=0; weather.restart(); wet=weather.wet; weatherPaintAt=-Infinity;
   v610ClearFragments();
   if (window.__apxPitSession) { const banner=document.getElementById("qualiBanner"); if(banner)banner.style.display="none"; }
   window.__apxPitSession = null; window.__apxV6RaceReturn=false;
@@ -4352,7 +4355,7 @@ function updateAutoPerformance(frameMs) {
   if(performanceProfile.observe(perfAuto,v612Tier)) { performanceProfile.applyRoad([WX.road,WX.pitRoad],perfAuto); }
   post.on=false;
 }
-function renderFrame() {
+function renderFrame(rawFrameMs) {
   if(renderer.info){renderer.info.autoReset=false;renderer.info.reset();}
   // Refresh shadow pass separately from the main frame. Auto keeps native chosen density.
   const shadowNow=performance.now(),profile=performanceProfile.settings(perfAuto,v612Tier),shadowPeriod=profile.shadowPeriod;
@@ -4362,7 +4365,9 @@ function renderFrame() {
   if(renderer.shadowMap.enabled!==profile.shadows){renderer.shadowMap.enabled=profile.shadows;v612ShadowAt=-Infinity;renderer.shadowMap.needsUpdate=profile.shadows;}
   renderer.shadowMap.autoUpdate=false;
   if(profile.shadows&&(state!==v612ShadowState||shadowNow-v612ShadowAt>=shadowPeriod)){renderer.shadowMap.needsUpdate=true;v612ShadowAt=shadowNow;v612ShadowState=state;}
+  if(state===ST.TITLE)rearMirrors.tick({now:shadowNow,car:player.car,driving:false,integrated:lowEndIntegrated,tier:v612Tier,diagnostic:profile.diagnostic,frameMs:rawFrameMs});
   try { if (window.__apxShowroomRender && window.__apxShowroomRender()) return; } catch (e) { if (!window.__apxPaddockError) { window.__apxPaddockError = true; console.warn("[V6] Paddock:",e); } if(state===ST.TITLE && window.__v66ShowroomActive && window.__v66ShowroomActive()){renderer.setRenderTarget(null);renderer.clear();return;} }
+  rearMirrors.tick({now:shadowNow,car:player.car,driving:state===ST.PLAYING&&started&&camMode===2&&player.pitT<=0&&!document.hidden,integrated:profile.integrated||lowEndIntegrated,tier:v612Tier,diagnostic:profile.diagnostic,frameMs:rawFrameMs});
   // AutoReset desligado para o monitor V20 contar a cena inteira e todos os passes de pós-processamento.
   if (!post.on) { renderer.setRenderTarget(null); renderer.render(scene, camera); return; }
   renderer.setRenderTarget(post.rtS); renderer.render(scene, camera);
@@ -4415,10 +4420,10 @@ function frame(now) {
   }
   maintenance.tick(now);
   const v612AfterExtras=performance.now();
-  const gpuSample=state===ST.PLAYING&&started&&!document.hidden&&performanceProfile.ready(now)&&gpuTimer.begin();
-  try { renderFrame(); }
+  const gpuSample=state===ST.PLAYING&&started&&!document.hidden&&performanceProfile.ready(now)&&rearMirrors.ready(now)&&gpuTimer.begin();
+  try { renderFrame(rawFrameMs); }
   catch (err) { benchmark.error("__apxRenderFrameError",err); } finally { if(gpuSample)gpuTimer.end(); }
-  if(!document.hidden&&state===ST.PLAYING&&started&&raceTime>2&&performanceProfile.ready(now))benchmark.sample(rawFrameMs,{calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,camera:camMode,zone:player.inLim?'pit':('S'+(Math.floor(mod(player.s,L)/(L/3))+1))});
+  if(!document.hidden&&state===ST.PLAYING&&started&&raceTime>2&&performanceProfile.ready(now)&&rearMirrors.ready(now))benchmark.sample(rawFrameMs,{calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,camera:camMode,zone:player.inLim?'pit':('S'+(Math.floor(mod(player.s,L)/(L/3))+1))});
   const v612End=performance.now();
   v612CPU.sim+=(v612AfterSim-v612Start-v612CPU.sim)*.06;
   v612CPU.visual+=(v612AfterVisual-v612AfterSim-v612CPU.visual)*.06;
@@ -6328,6 +6333,7 @@ function tintCarModel(model, hex) {
   });
 }
 function attachPlayerModel(model) {
+  rearMirrors.dispose();
   const car = player.car;
   if (car.glbModel) car.group.remove(car.glbModel);
   if (!car.procWheel) { car.procWheel = car.wheel; car.procLeds = car.leds; }
@@ -9387,7 +9393,7 @@ console.info('[Apex Rush V18] Driver Display do volante redesenhado e sincroniza
   panel.id = 'apxV20Diag';
   panel.setAttribute('aria-label', 'Monitor técnico Apex Rush');
   panel.innerHTML = `
-    <div class="v20d-head"><div class="v20d-title">APEX RUSH · V11.6</div><div class="v20d-actions"><button type="button" data-v20="copy">COPIAR</button><button type="button" data-v20="close">FECHAR</button></div></div>
+    <div class="v20d-head"><div class="v20d-title">APEX RUSH · V11.7</div><div class="v20d-actions"><button type="button" data-v20="copy">COPIAR</button><button type="button" data-v20="close">FECHAR</button></div></div>
     <div class="v20d-grid">
       <div class="v20d-card"><div class="v20d-label">FPS médio</div><div class="v20d-value" data-v20="fps">—</div><div class="v20d-sub" data-v20="low">5% low aprox. —</div></div>
       <div class="v20d-card"><div class="v20d-label">Frame time</div><div class="v20d-value" data-v20="frame">—</div><div class="v20d-sub" data-v20="avg">média —</div></div>
@@ -9397,6 +9403,10 @@ console.info('[Apex Rush V18] Driver Display do volante redesenhado e sincroniza
     <div class="v20d-section"><h4>TESTE GRÁFICO A/B (resolução fixa)</h4>
       <div class="v20d-actions" style="flex-wrap:wrap"><button type="button" data-profile="base">REFERÊNCIA</button><button type="button" data-profile="shadow">SEM SOMBRAS</button><button type="button" data-profile="road">ASFALTO LEVE</button><button type="button" data-profile="both">AMBOS</button><button type="button" data-profile="integrated">GPU INTEGRADA</button><button type="button" data-profile="auto">AUTO</button></div>
       <div class="v20d-sub" data-v20="profile">—</div><div class="v20d-sub">Feche F10, percorra o mesmo trecho por 60 s e copie o relatório. Trocar perfil reinicia as amostras; primeiros 3 s descartados.</div>
+    </div>
+    <div class="v20d-section"><h4>RETROVISORES F26</h4>
+      <div class="v20d-actions" style="flex-wrap:wrap"><button type="button" data-mirror="auto">AUTO</button><button type="button" data-mirror="off">DESLIGADOS</button><button type="button" data-mirror="on">LIGADOS</button></div>
+      <div class="v20d-sub" data-v20="mirrors">—</div><div class="v20d-sub">Somente cockpit em corrida. Auto protege GPUs integradas; ligado manualmente pode aumentar o frame time. Trocar modo reinicia a amostragem.</div>
     </div>
     <div class="v20d-section"><h4>RECURSOS</h4>
       <div class="v20d-row"><span>Gráficos / sombras</span><b data-v20="quality">—</b></div>
@@ -9430,7 +9440,7 @@ console.info('[Apex Rush V18] Driver Display do volante redesenhado e sincroniza
     const p95 = sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] : 0;
     const gl = renderer.getContext();
     const data = {
-      version: 'V11.6 Render Performance Alpha',
+      version: 'V11.7 Rear View Alpha',
       capturedAt: new Date().toISOString(),
       state: state, camera: camMode, car: CAR_MODEL,
       fpsAverage: mean ? +(1000 / mean).toFixed(1) : null,
@@ -9443,7 +9453,7 @@ console.info('[Apex Rush V18] Driver Display do volante redesenhado e sincroniza
         pixelRatio: +renderer.getPixelRatio().toFixed(2), scale: +perfScale.toFixed(2), shadows: !!renderer.shadowMap.enabled,
         buffer: (() => { const v = new THREE.Vector2(); renderer.getDrawingBufferSize(v); return [v.x, v.y]; })() },
       surfaceMaterial:surfaceMaps?"PBR-CC0":"procedural-fallback", periodicTasks: maintenance.size, simulation:{outerHz:60,physicsHz:120,ticks:simClock.ticks,droppedSeconds:+simClock.droppedSeconds.toFixed(3)}, weather:{rain:weather.rain,water:weather.water,forecast:weather.forecast()}, distanceLOD:{batches:distanceBatches?.length||0,sourceTriangles:distanceBatches?.sourceTriangles||0,triangles:distanceBatches?.triangles||0,active:ais.filter(a=>a.car._distanceActive).length},
-      cockpitBudget:{...cockpitBudget,screenSize:wheelRigObj?[wheelRigObj.ctx.canvas.width,wheelRigObj.ctx.canvas.height]:null},benchmark: benchmark.report(),gpuTiming:gpuTimer.report(),environment:{...environmentReport},venue:{...venueReport},crewMotion:{...crewMotionReport},pitService:{...pitServiceVisual.report},
+      rearMirrors:rearMirrors.report(),cockpitBudget:{...cockpitBudget,screenSize:wheelRigObj?[wheelRigObj.ctx.canvas.width,wheelRigObj.ctx.canvas.height]:null},benchmark: benchmark.report(),gpuTiming:gpuTimer.report(),environment:{...environmentReport},venue:{...venueReport},crewMotion:{...crewMotionReport},pitService:{...pitServiceVisual.report},
       circuit:{name:TRACKS[TRACK_IDX].n,sector:Math.floor(mod(player.s,L)/(L/3))+1,inPit:!!player.inLim,terrainTiles:scene.children.filter(o=>o.name==='TrackTerrainTile').length,ribbonBatches:scene.userData.ribbonBatches||null},
       tyreContact: { compound:TYRE[player.comp].n,temperaturesC:tireTemp4.slice(),wear:tireWear4.slice(),pressure:player._v610Damage?.pressure||[1,1,1,1],front:player.gripFrontMeasured,rear:player.gripRearMeasured,offroad:player.offroad,wheelClearanceBeforeCorrection:player.car.wheelSuspension.map(w=>w.contactGap??null),wheelCorrection:player.car.wheelSuspension.map(w=>w.contactCorrection??null) },
       modelAssets: window.__APEX_MODEL_DIAG || null,
@@ -9479,6 +9489,8 @@ console.info('[Apex Rush V18] Driver Display do volante redesenhado e sincroniza
     event.preventDefault(); toggleV20Diagnostics();
   });
   panel.addEventListener('click', event => {
+    const mirrorButton=event.target?.closest('[data-mirror]');
+    if(mirrorButton){const mode=mirrorButton.dataset.mirror;if(!rearMirrors.select(mode))return;try{localStorage.setItem('apex_rear_mirrors',mode);}catch{}rearMirrors.resetStats(3000);benchmark.reset();gpuTimer.reset();frameCount=frameCursor=0;avgFrameMs=16.7;worstFrameMs=0;lastFrameMs=0;lastUiAt=0;toggleV20Diagnostics(false);return;}
     const profileButton=event.target?.closest('[data-profile]');
     if(profileButton){
       const next=profileButton.dataset.profile;if(!performanceProfile.select(next,performance.now()))return;
@@ -9493,7 +9505,7 @@ console.info('[Apex Rush V18] Driver Display do volante redesenhado e sincroniza
     if (action.dataset.v20 === 'copy') copyReport();
   });
   function updateV20Diagnostics(now, frameMs) {
-    if (performanceProfile.ready(now) && Number.isFinite(frameMs) && frameMs > 0) {
+    if (performanceProfile.ready(now) && rearMirrors.ready(now) && Number.isFinite(frameMs) && frameMs > 0) {
       lastFrameMs = frameMs;
       frameTimes[frameCursor] = Math.min(250, frameMs);
       frameCursor = (frameCursor + 1) % frameTimes.length;
@@ -9519,6 +9531,7 @@ console.info('[Apex Rush V18] Driver Display do volante redesenhado e sincroniza
     set('resolution', `${Math.round(size.x)} × ${Math.round(size.y)} · fator ${perfScale.toFixed(2)}`);
     set('quality', `${perfAuto ? 'Auto · efeitos '+v612Tier : quality ? 'Alta' : 'Leve'} · CPU ${v612CPU.total.toFixed(1)} ms · render ${v612CPU.render.toFixed(1)} ms`);
     const profile=performanceProfile.settings(perfAuto,v612Tier);set('profile',`${profile.label} · sombras ${profile.shadows?'ON':'OFF'} · detalhes de asfalto ${profile.roadDetail?'ON':'OFF'}${performanceProfile.ready(now)?'':' · aquecendo'}`);
+    const mirrors=rearMirrors.report();set('mirrors',`${mirrors.mode.toUpperCase()} · ${mirrors.active?'ativo':mirrors.reason} · ${mirrors.ready}/${mirrors.surfaces} · ${mirrors.refreshes} atualizações · ${mirrors.lastCalls} chamadas no último passe`);
     set('memory', `${renderer.info.memory.geometries || 0} geo · ${renderer.info.memory.textures || 0} tex`);
     set('models', modelSummary(), window.__carsReady ? 'v20d-ok' : 'v20d-warn');
     const audioLabel = audio.ctx ? `${audio.ctx.state} · ${audio.sampleState || 'procedural'}${audio.muted ? ' · mudo' : ''}` : 'aguardando interação';
@@ -10262,6 +10275,6 @@ const mfd=createMfd(mfdRoot,{
  closeOther(){document.getElementById('v66PitCommands')?.classList.remove('open');}
 });
 const resetRaceBeforeMfd=resetRace;resetRace=function(...args){mfd.setOpen(false);window.__v66NextTyre=null;wheelSt.box=false;return resetRaceBeforeMfd(...args);};
-window.__APEX_RUSH_VERSION__='V11.6 Render Performance Alpha';
+window.__APEX_RUSH_VERSION__='V11.7 Rear View Alpha';
 resetRace();showUI();window.__apxModuleComplete=true;last=performance.now();requestAnimationFrame(frame);
 /*<END>*/
