@@ -1,3 +1,14 @@
+# Apex Rush V11.5.1 — Performance Diagnostic Alpha
+
+Base V11.5, sem alteração na física, controles, modelos, assets ou resolução. Resposta ao benchmark da V11.1 no Red Bull Ring (GPU integrada).
+
+- Auto FPS: ao atingir tier 3, desliga sombras dinâmicas e mantém o fallback até nova seleção de qualidade/recarregamento; evita alternar shaders repetidamente. Não muda resolução nem tamanho do shadow map automaticamente. Sombras podem desaparecer também no menu durante o fallback.
+- F10 → teste A/B: Referência (sombras + mapas PBR), Sem sombras, Asfalto leve (preserva albedo, retira mapas de normal e roughness da pista e boxes), Ambos, Auto. Os quatro perfis de comparação fixam tier 3, desativam bloom e usam o mesmo orçamento de LOD dentro da qualidade selecionada; selecione Auto FPS antes do teste. Não altera a física do asfalto. Troca de perfil reinicia as amostras de GPU/frame e benchmark, fecha o painel, ignora os primeiros 3 segundos. Históricos anteriores não têm rótulo de perfil: exporte cada relatório separadamente. F10 informa `performanceProfile` com o estado ativo. Removido blur do próprio diagnóstico.
+- Protocolo: mesma versão, Red Bull Ring, mesma câmera, resolução, navegador e clima seco. Use Auto FPS nas opções; teste cada perfil em sessão equivalente, percorra o mesmo trecho por 60 s, feche F10 durante o percurso, reabra e copie. Repita o teste se houver alteração de condições. Compare gpuTiming, benchmark.current e frame P99. Não há ganho de FPS validado neste ambiente.
+- Teste de perfil unitário e regressões anteriores. Não é diagnóstico definitivo de causa ou beta homologada; ainda exige gameplay real. Esta atualização prioriza performance antes da animação do piloto prevista para V11.6.
+
+## Histórico
+
 # Apex Rush V11.5 — Pit Service Alpha
 
 - Sequência visual de serviço sincronizada ao relógio do solver (3/7/12 s): aproximação, retirada, preparação, instalação, conferência e liberação. Retirada de pneus, aros e porcas do F26, com discos de freio e pinças permanecendo no carro. Reposição usa clones das peças originais com geometria/material compartilhados; não altera a física, nem o composto real antes do término da parada.
@@ -78,3 +89,6 @@ Metas de homologação: 60 FPS consistentes em condições reproduzíveis, P95 p
 - Mantidos os personagens atuais: RPG não combina com automobilismo, piloto de aviação em .blend sem licença explícita, characterRIGGED.glb tem 1 skin e zero animações, licença não fornecida. Nenhum desses três pacotes é distribuído.
 - F10 inclui `venue`: contagem de plantas, construções, ferramentas, triângulos e falhas. Sem alterações na física, resolução ou loop principal.
 - Validação: testes locais de integridade e lógica, sem validação visual de gameplay ou FPS.
+
+## V11.5.2 — cockpit
+Corrige dois vértices inválidos do volante em memória, sem trocar o asset; elimina mipmaps dinâmicos do LCD. Auto FPS desativa sombras no tier 2 e detalhes de asfalto no tier 3, sem baixar resolução. F10 mostra versão explícita e métricas por câmera. Teste comparativo em gameplay ainda pendente.

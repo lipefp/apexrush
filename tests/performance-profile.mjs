@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {createPerformanceProfile} from '../src/render/performance-profile.js';
+const p=createPerformanceProfile();
+const normal={},rough={},mat={normalMap:normal,roughnessMap:rough,needsUpdate:false};
+assert.equal(p.settings(true,0).shadows,true);p.observe(true,2);assert.equal(p.settings(true,2).shadows,false);
+assert.equal(p.observe(true,3),true);assert.equal(p.settings(true,3).shadows,false);assert.equal(p.settings(true,3).roadDetail,false);p.observe(true,0);assert.equal(p.settings(true,0).shadows,false);assert.equal(p.settings(false,0).shadows,true);
+assert.equal(p.select('bad'),false);assert.equal(p.select('base',100),true);assert.equal(p.ready(3099),false);assert.equal(p.ready(3100),true);assert.equal(p.settings(true,3).shadows,true);p.applyRoad([mat]);assert.equal(mat.needsUpdate,false);
+p.select('shadow');p.applyRoad([mat]);assert.equal(p.settings(true,3).shadows,false);assert.equal(mat.normalMap,normal);
+p.select('road');p.applyRoad([mat]);assert.equal(p.settings(true,3).shadows,true);assert.equal(mat.normalMap,null);assert.equal(mat.roughnessMap,null);assert.equal(mat.needsUpdate,true);mat.needsUpdate=false;p.applyRoad([mat]);assert.equal(mat.needsUpdate,false);
+p.select('both');assert.equal(p.settings(true,3).shadows,false);p.select('auto');p.applyRoad([mat]);assert.equal(mat.normalMap,normal);assert.equal(mat.roughnessMap,rough);p.resetQuality();assert.equal(p.settings(true,3).shadows,true);
+console.log('OK: perfis A/B, restauração de mapas, fallback de sombras latched e janela de aquecimento.');

@@ -1,3 +1,5 @@
+import {repairWheelGeometry} from "./render/wheel-repair.js";
+import {createPerformanceProfile} from "./render/performance-profile.js";
 import {createPitServiceVisual,servicePose} from "./animation/pit-service.js";
 import { crewPose, selectCrewClips, setCrewAction } from "./animation/pit-crew.js";
 import {loadVenueAssets,addVenue} from "./track/venue-assets.js";
@@ -135,6 +137,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;   // resposta de câmera de 
 renderer.toneMappingExposure = 1.1;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 const gpuTimer=createGpuTimer(renderer.getContext());
+const performanceProfile=createPerformanceProfile();
 let quality = 1;                                      // 0 leve, 1 alto (pós-processamento)
 let perfAuto = false;                                  // 2 = Auto FPS, ajuste só da carga de renderização
 let perfScale = 1; let v612Tier=0, v612ShadowAt=-Infinity, v612ShadowState=-1; const v612CPU={sim:0,visual:0,extras:0,render:0,total:0,peak:0};                                     // escala dinâmica do framebuffer (não afeta a simulação)
@@ -4327,7 +4330,8 @@ function setQuality(q) {
     post.rtB = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
   }
   post.on = !!quality;
-  renderer.shadowMap.enabled = true; // troca manual/Auto restaura sombras após uma queda extrema de FPS
+  performanceProfile.resetQuality(); performanceProfile.applyRoad([WX.road,WX.pitRoad]);
+  renderer.shadowMap.enabled = true; // escolha manual restaura o orçamento de sombras
   const sm = quality ? 1024 : 512;
   if (sun.shadow.mapSize.x !== sm) { sun.shadow.mapSize.set(sm, sm); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
   for (const b of document.querySelectorAll('#optQ button')) b.classList.toggle('sel', +b.dataset.v === (perfAuto ? 2 : quality));
@@ -4335,21 +4339,23 @@ function setQuality(q) {
 }
 // V6.12: hysteresis avoids repeated framebuffer/shadow-map reallocations and stutter.
 function updateAutoPerformance(frameMs) {
-  if(!perfAuto||document.hidden||!Number.isFinite(frameMs)||state===ST.TITLE||state===ST.PAUSED)return;
+  if(!perfAuto||performanceProfile.settings(perfAuto,v612Tier).diagnostic||document.hidden||!Number.isFinite(frameMs)||state===ST.TITLE||state===ST.PAUSED)return;
   const ms=clamp(frameMs,0,80);perfAvgMs+=(ms-perfAvgMs)*.06;perfAdjustElapsed+=ms/1000;
   if(perfAdjustElapsed<1.5)return;perfAdjustElapsed=0;
   if(perfAvgMs>19){perfSlowWindows++;perfFastWindows=0;if(perfSlowWindows>=2){v612Tier=Math.min(3,v612Tier+1);perfSlowWindows=0;}}
   else if(perfAvgMs<16.9){perfFastWindows++;perfSlowWindows=0;if(perfFastWindows>=5){v612Tier=Math.max(0,v612Tier-1);perfFastWindows=0;}}
   else{perfSlowWindows=0;perfFastWindows=0;}
-  // auto disables bloom; keep full chosen resolution and the same shadow allocation.
+  // Latch the emergency shadow fallback to avoid recompiling shader variants repeatedly.
+  if(performanceProfile.observe(perfAuto,v612Tier)) { performanceProfile.applyRoad([WX.road,WX.pitRoad]); }
   post.on=false;
 }
 function renderFrame() {
   if(renderer.info){renderer.info.autoReset=false;renderer.info.reset();}
   // Refresh shadow pass separately from the main frame. Auto keeps native chosen density.
-  const shadowNow=performance.now(),shadowPeriod=perfAuto?[0,33,50,83][v612Tier]:0;
+  const shadowNow=performance.now(),profile=performanceProfile.settings(perfAuto,v612Tier),shadowPeriod=profile.shadowPeriod;
+  if(renderer.shadowMap.enabled!==profile.shadows){renderer.shadowMap.enabled=profile.shadows;v612ShadowAt=-Infinity;renderer.shadowMap.needsUpdate=profile.shadows;}
   renderer.shadowMap.autoUpdate=false;
-  if(state!==v612ShadowState||shadowNow-v612ShadowAt>=shadowPeriod){renderer.shadowMap.needsUpdate=true;v612ShadowAt=shadowNow;v612ShadowState=state;}
+  if(profile.shadows&&(state!==v612ShadowState||shadowNow-v612ShadowAt>=shadowPeriod)){renderer.shadowMap.needsUpdate=true;v612ShadowAt=shadowNow;v612ShadowState=state;}
   try { if (window.__apxShowroomRender && window.__apxShowroomRender()) return; } catch (e) { if (!window.__apxPaddockError) { window.__apxPaddockError = true; console.warn("[V6] Paddock:",e); } if(state===ST.TITLE && window.__v66ShowroomActive && window.__v66ShowroomActive()){renderer.setRenderTarget(null);renderer.clear();return;} }
   // AutoReset desligado para o monitor V20 contar a cena inteira e todos os passes de pós-processamento.
   if (!post.on) { renderer.setRenderTarget(null); renderer.render(scene, camera); return; }
@@ -4403,10 +4409,10 @@ function frame(now) {
   }
   maintenance.tick(now);
   const v612AfterExtras=performance.now();
-  const gpuSample=state===ST.PLAYING&&started&&!document.hidden&&gpuTimer.begin();
+  const gpuSample=state===ST.PLAYING&&started&&!document.hidden&&performanceProfile.ready(now)&&gpuTimer.begin();
   try { renderFrame(); }
   catch (err) { benchmark.error("__apxRenderFrameError",err); } finally { if(gpuSample)gpuTimer.end(); }
-  if(!document.hidden&&state===ST.PLAYING&&started&&raceTime>2)benchmark.sample(rawFrameMs,{calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,zone:player.inLim?'pit':('S'+(Math.floor(mod(player.s,L)/(L/3))+1))});
+  if(!document.hidden&&state===ST.PLAYING&&started&&raceTime>2&&performanceProfile.ready(now))benchmark.sample(rawFrameMs,{calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,camera:camMode,zone:player.inLim?'pit':('S'+(Math.floor(mod(player.s,L)/(L/3))+1))});
   const v612End=performance.now();
   v612CPU.sim+=(v612AfterSim-v612Start-v612CPU.sim)*.06;
   v612CPU.visual+=(v612AfterVisual-v612AfterSim-v612CPU.visual)*.06;
@@ -5152,11 +5158,13 @@ function wheelRig() {
   pivot.position.set(0, 0.66, 0.42); pivot.rotation.x = 0.42;     // mesma posição do volante procedural
   const face = new T.Group(); face.rotation.y = Math.PI; pivot.add(face);  // tela voltada para o piloto (-z)
   const inner = wheelGltf.scene.clone(true);
+  const repaired=repairWheelGeometry(inner);
+  window.__APEX_MODEL_DIAG.wheelRepair=repaired;
   const b = new T.Box3().setFromObject(inner), c = b.getCenter(new T.Vector3());
   const wrap = new T.Group(); wrap.scale.setScalar(0.34 / Math.max(0.001, b.max.x - b.min.x));
   inner.position.set(-c.x, -c.y, -c.z); wrap.add(inner); face.add(wrap);
   const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 614;
-  const tex = new T.CanvasTexture(cv); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 8;
+  const tex = new T.CanvasTexture(cv); tex.colorSpace = T.SRGBColorSpace; tex.generateMipmaps=false; tex.minFilter=T.LinearFilter; tex.anisotropy=1;
   // Painel digital aplicado sobre a área LCD real do GLB, sem deformar o aro ou cobrir a moldura.
   // O asset original tem a tela centrada em y≈0.378; o fallback antigo usa o posicionamento legado.
   const hasNativeDisplay = !!inner.getObjectByName('Plane.014_screen_0');
@@ -9405,8 +9413,8 @@ console.info('[Apex Rush V18] Driver Display do volante redesenhado e sincroniza
   style.textContent = `
     #apxV20Diag{position:fixed;z-index:10020;top:14px;right:14px;width:min(390px,calc(100vw - 28px));max-height:min(82vh,760px);overflow:auto;
       display:none;padding:14px;border:1px solid rgba(145,132,217,.48);border-radius:12px;color:#eef0f7;
-      background:rgba(10,13,22,.94);box-shadow:0 14px 42px rgba(0,0,0,.42);backdrop-filter:blur(14px);
-      -webkit-backdrop-filter:blur(14px);font:12px/1.4 Inter,system-ui,sans-serif;pointer-events:auto;}
+      background:rgba(10,13,22,.94);box-shadow:0 14px 42px rgba(0,0,0,.42);backdrop-filter:none;
+      -webkit-backdrop-filter:none;font:12px/1.4 Inter,system-ui,sans-serif;pointer-events:auto;}
     #apxV20Diag.open{display:block}
     #apxV20Diag .v20d-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
     #apxV20Diag .v20d-title{font-size:12px;font-weight:900;letter-spacing:.13em;color:#d2cefd}
@@ -9431,12 +9439,16 @@ console.info('[Apex Rush V18] Driver Display do volante redesenhado e sincroniza
   panel.id = 'apxV20Diag';
   panel.setAttribute('aria-label', 'Monitor técnico Apex Rush');
   panel.innerHTML = `
-    <div class="v20d-head"><div class="v20d-title">APEX RUSH · MONITOR TÉCNICO</div><div class="v20d-actions"><button type="button" data-v20="copy">COPIAR</button><button type="button" data-v20="close">FECHAR</button></div></div>
+    <div class="v20d-head"><div class="v20d-title">APEX RUSH · V11.5.2</div><div class="v20d-actions"><button type="button" data-v20="copy">COPIAR</button><button type="button" data-v20="close">FECHAR</button></div></div>
     <div class="v20d-grid">
       <div class="v20d-card"><div class="v20d-label">FPS médio</div><div class="v20d-value" data-v20="fps">—</div><div class="v20d-sub" data-v20="low">5% low aprox. —</div></div>
       <div class="v20d-card"><div class="v20d-label">Frame time</div><div class="v20d-value" data-v20="frame">—</div><div class="v20d-sub" data-v20="avg">média —</div></div>
       <div class="v20d-card"><div class="v20d-label">Draw calls</div><div class="v20d-value" data-v20="calls">—</div><div class="v20d-sub" data-v20="triangles">triângulos —</div></div>
       <div class="v20d-card"><div class="v20d-label">Escala de render</div><div class="v20d-value" data-v20="scale">—</div><div class="v20d-sub" data-v20="resolution">resolução —</div></div>
+    </div>
+    <div class="v20d-section"><h4>TESTE GRÁFICO A/B (resolução fixa)</h4>
+      <div class="v20d-actions" style="flex-wrap:wrap"><button type="button" data-profile="base">REFERÊNCIA</button><button type="button" data-profile="shadow">SEM SOMBRAS</button><button type="button" data-profile="road">ASFALTO LEVE</button><button type="button" data-profile="both">AMBOS</button><button type="button" data-profile="auto">AUTO</button></div>
+      <div class="v20d-sub" data-v20="profile">—</div><div class="v20d-sub">Feche F10, percorra o mesmo trecho por 60 s e copie o relatório. Trocar perfil reinicia as amostras; primeiros 3 s descartados.</div>
     </div>
     <div class="v20d-section"><h4>RECURSOS</h4>
       <div class="v20d-row"><span>Gráficos / sombras</span><b data-v20="quality">—</b></div>
@@ -9470,7 +9482,7 @@ console.info('[Apex Rush V18] Driver Display do volante redesenhado e sincroniza
     const p95 = sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] : 0;
     const gl = renderer.getContext();
     const data = {
-      version: window.__APEX_RUSH_VERSION__ || 'V20',
+      version: 'V11.5.2 Cockpit Performance Alpha',
       capturedAt: new Date().toISOString(),
       state: state, camera: camMode, car: CAR_MODEL,
       fpsAverage: mean ? +(1000 / mean).toFixed(1) : null,
@@ -9478,7 +9490,7 @@ console.info('[Apex Rush V18] Driver Display do volante redesenhado e sincroniza
       frameMsCurrent: +lastFrameMs.toFixed(2), frameMsAverage: +avgFrameMs.toFixed(2),
       frameP99Ms: sorted.length?+sorted[Math.min(sorted.length-1,Math.floor(sorted.length*.99))].toFixed(2):null,
       frameOver25ms: sorted.filter(v=>v>25).length, frameOver50ms:sorted.filter(v=>v>50).length, sampleCount:sorted.length,
-      cpuMs:Object.fromEntries(Object.entries(v612CPU).map(([k,v])=>[k,+v.toFixed(2)])), autoEffectsTier:v612Tier, dynamicResolution:false,
+      cpuMs:Object.fromEntries(Object.entries(v612CPU).map(([k,v])=>[k,+v.toFixed(2)])), autoEffectsTier:v612Tier, dynamicResolution:false, performanceProfile: {...performanceProfile.settings(perfAuto,v612Tier), samplingReady:performanceProfile.ready(performance.now())},
       render: { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures,
         pixelRatio: +renderer.getPixelRatio().toFixed(2), scale: +perfScale.toFixed(2), shadows: !!renderer.shadowMap.enabled,
         buffer: (() => { const v = new THREE.Vector2(); renderer.getDrawingBufferSize(v); return [v.x, v.y]; })() },
@@ -9519,13 +9531,21 @@ console.info('[Apex Rush V18] Driver Display do volante redesenhado e sincroniza
     event.preventDefault(); toggleV20Diagnostics();
   });
   panel.addEventListener('click', event => {
+    const profileButton=event.target?.closest('[data-profile]');
+    if(profileButton){
+      const next=profileButton.dataset.profile;if(!performanceProfile.select(next,performance.now()))return;
+      if(next!=='auto'){v612Tier=3;post.on=false;}else{v612Tier=0;perfAvgMs=16.7;perfAdjustElapsed=0;perfSlowWindows=perfFastWindows=0;post.on=!!quality&&!perfAuto;}
+      performanceProfile.applyRoad([WX.road,WX.pitRoad]);v612ShadowAt=-Infinity;
+      benchmark.reset();gpuTimer.reset();frameCount=frameCursor=0;avgFrameMs=16.7;worstFrameMs=0;lastFrameMs=0;lastUiAt=0;
+      toggleV20Diagnostics(false);return;
+    }
     const action = event.target && event.target.closest('[data-v20]');
     if (!action) return;
     if (action.dataset.v20 === 'close') toggleV20Diagnostics(false);
     if (action.dataset.v20 === 'copy') copyReport();
   });
   function updateV20Diagnostics(now, frameMs) {
-    if (Number.isFinite(frameMs) && frameMs > 0) {
+    if (performanceProfile.ready(now) && Number.isFinite(frameMs) && frameMs > 0) {
       lastFrameMs = frameMs;
       frameTimes[frameCursor] = Math.min(250, frameMs);
       frameCursor = (frameCursor + 1) % frameTimes.length;
@@ -9550,6 +9570,7 @@ console.info('[Apex Rush V18] Driver Display do volante redesenhado e sincroniza
     const size = new THREE.Vector2(); renderer.getDrawingBufferSize(size);
     set('resolution', `${Math.round(size.x)} × ${Math.round(size.y)} · fator ${perfScale.toFixed(2)}`);
     set('quality', `${perfAuto ? 'Auto · efeitos '+v612Tier : quality ? 'Alta' : 'Leve'} · CPU ${v612CPU.total.toFixed(1)} ms · render ${v612CPU.render.toFixed(1)} ms`);
+    const profile=performanceProfile.settings(perfAuto,v612Tier);set('profile',`${profile.label} · sombras ${profile.shadows?'ON':'OFF'} · detalhes de asfalto ${profile.roadDetail?'ON':'OFF'}${performanceProfile.ready(now)?'':' · aquecendo'}`);
     set('memory', `${renderer.info.memory.geometries || 0} geo · ${renderer.info.memory.textures || 0} tex`);
     set('models', modelSummary(), window.__carsReady ? 'v20d-ok' : 'v20d-warn');
     const audioLabel = audio.ctx ? `${audio.ctx.state} · ${audio.sampleState || 'procedural'}${audio.muted ? ' · mudo' : ''}` : 'aguardando interação';
@@ -10293,6 +10314,6 @@ const mfd=createMfd(mfdRoot,{
  closeOther(){document.getElementById('v66PitCommands')?.classList.remove('open');}
 });
 const resetRaceBeforeMfd=resetRace;resetRace=function(...args){mfd.setOpen(false);window.__v66NextTyre=null;wheelSt.box=false;return resetRaceBeforeMfd(...args);};
-window.__APEX_RUSH_VERSION__='V11.5 Pit Service Alpha';
+window.__APEX_RUSH_VERSION__='V11.5.2 Cockpit Performance Alpha';
 resetRace();showUI();window.__apxModuleComplete=true;last=performance.now();requestAnimationFrame(frame);
 /*<END>*/
