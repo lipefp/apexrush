@@ -1,3 +1,22 @@
+# Apex Rush V12.4 — Circuit Budget Alpha
+
+## Linux
+
+Extraia o ZIP completo, entre em `Apex_Rush_V12_4_Circuit_Budget_Alpha` e execute `bash start-linux.sh` (CDN, Node.js LTS e internet necessários), ou `npm run cdn`. Acesse http://localhost:4173. Vite: `bash start-linux.sh dev`. Windows: `start-windows.bat`.
+
+## Orçamento geométrico
+
+- Novo LOD indexado do terreno: blocos de até 8×8 células (subdivididos quando necessário) simplificam apenas áreas que admitem um limite conservador de diferença vertical de 0,18 m. Todas as bordas de cada bloco continuam usando os vértices originais; o terreno próximo, faixa protegida da pista e boxes e blocos com relevo mais irregular permanecem detalhados. Não altera o campo de alturas, a aderência ou o traçado físico. Normais e UV originais são compartilhados; o índice alternativo fica no mesmo buffer e a troca usa drawRange, sem adicionar meshes ou passes de renderização. Há um custo adicional de memória de índices.
+- Auto FPS ativa o LOD a partir do tier 1: distâncias de 260/200/150 m até a borda do tile; perfil GPU integrada usa 130 m. Retorno à malha completa a 80% da distância; perfis de diagnóstico A/B e qualidade alta mantêm terreno integral. O modo leve manual usa 200 m. As distâncias são parâmetros iniciais de calibração.
+- Segundo LOD compartilhado dos carros de IA, com agrupamento de vértices por posição, UV e normal. Reutiliza os materiais do primeiro LOD e mantém o modelo original próximo, o jogador intacto e a proteção para carros danificados. Auto tiers 1–3: 250/200/160 m; integrada: 145 m; histerese de 20%. Não cria novos passes. A representação distante pode perder detalhes finos e necessita validação visual.
+- F10: `terrainLOD` informa totais das malhas selecionadas, economia potencial naquele instante, número de tiles simplificados e limite vertical; não é uma medida de triângulos efetivamente enviados à GPU (frustum, sombras e outros passes influenciam). `distanceLOD.farTriangles` e `farActive` informam geometria por carro e contagem ativa. Os piores frames registram os indicadores de terreno. Sem alterações na IA V12.3, física, FOV, resolução, volante ou assets.
+
+## Validação
+
+24 scripts automatizados. Teste sintético de terreno protegido: 22.440 → 7.772 triângulos quando todo o terreno elegível está distante, redução de 65,4%; cobertura, orientação, costuras, proteção, limites de relevo e retorno à malha completa verificados. Segundo LOD testado com buffers simulados. Não é uma medição de Spa, nem de FPS. O gameplay WebGL, aparência de transições e build Vite não foram homologados. Compare a V12.3 e V12.4 no NUC, mesma pista, mesma câmera e perfil. Não há garantia de 60 FPS.
+
+---
+
 # Apex Rush V12.3 — Racecraft Alpha
 
 ## Linux

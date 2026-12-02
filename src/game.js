@@ -1,3 +1,4 @@
+import {coarseTerrainIndices,terrainNearDistance,createTerrainLOD} from "./track/terrain-lod.js";
 import {createRacecraft,snapshotTraffic,planRacecraft,trackGap} from "./ai/racecraft.js";
 import {inverseSteeringCurve,yawTarget,brakeBalanceLimit,createDrivingLoad,updateDrivingLoad,tyreCornerLoad,wheelCornerWear} from "./physics/driver-dynamics.js";
 import {createVisualCadence,decorativeEffectsAllowed,ribbonWindow,ribbonAhead,ribbonAlpha} from "./render/frame-budget.js";
@@ -27,7 +28,7 @@ import { groundCarTyres } from "./render/tyre-contact.js";
 import { createBenchmark } from "./core/benchmark.js";
 import { createFixedStep, mixAngle } from "./core/fixed-step.js";
 import { createWeather } from "./core/weather.js";
-import { buildBatchedCar } from "./render/batched-lod.js";
+import { buildBatchedCar,buildFarCarLOD,farCarDistance,farCarActive } from "./render/batched-lod.js";
 import { createFrameScheduler } from "./core/scheduler.js";
 import { CAR_GLB_URL, SND_ENG_LO, SND_ENG_HI, SND_SQUEAL, SND_CHEER, SND_CROWD, SND_RADIO, HELMET_URL, CREW2_URL, KNEEL_URL, F26_FALLBACK_URL, F26_URL, PIT_MECHANIC_URL, F1_CAR_URL, DRIVER_URL, WHEEL_URL, WHEEL_FALLBACK_URL } from "./assets.js";
 
@@ -494,7 +495,7 @@ const HG = (() => {
   for (let it = 0; it < 180; it++) for (let j = 1; j < nz - 1; j++) for (let i = 1; i < nx - 1; i++) {
     const id = j * nx + i; if (!fix[id]) g[id] = (g[id - 1] + g[id + 1] + g[id - nx] + g[id + nx]) * 0.25;
   }
-  return { flat: false, x0, z0, CS, nx, nz, g };
+  return { flat: false, x0, z0, CS, nx, nz, g, protectedVertices:fix };
 })();
 function groundH(x, z) {
   if (HG.flat) return 0;
@@ -4002,11 +4003,18 @@ function v612CarLOD(car,distance2,near){const model=car.glbModel;if(!model?.user
 }
 let v611HudLast=-Infinity;
 let distanceBatches=null, distanceMaterials=new Map();
-async function initDistanceBatches(){if(!distanceBatches&&f26Template?.userData.apxModularF1)distanceBatches=await buildBatchedCar(THREE,f26Template,undefined,lowEndIntegrated ? .095 : .065);}
+async function initDistanceBatches(){if(!distanceBatches&&f26Template?.userData.apxModularF1){
+ distanceBatches=await buildBatchedCar(THREE,f26Template,undefined,lowEndIntegrated ? .095 : .065);
+ try{await buildFarCarLOD(THREE,distanceBatches);}catch(e){console.warn('[Apex Rush] LOD distante simplificado indisponível',e);}
+}}
 function distantModel(car,team){if(!distanceBatches?.length)return null;const key=team?.code||'default';let mats=distanceMaterials.get(key);if(!mats){mats=distanceBatches.map(({source})=>{const m=source.clone(),n=m.name||'';if('clearcoat' in m)m.clearcoat=0;m.normalMap=null;if(team){if(/corsa|vermilion/i.test(n))m.color.setHex(team.primary);else if(/solar red/i.test(n))m.color.setHex(team.accent);else if(/oxblood/i.test(n))m.color.setHex(team.primary).multiplyScalar(.42);}return m;});distanceMaterials.set(key,mats);}const g=new THREE.Group();g.name='Apex_DistanceBatch';distanceBatches.forEach((b,i)=>{const mesh=new THREE.Mesh(b.geometry,mats[i]);mesh.castShadow=false;g.add(mesh);});g.visible=false;car.group.add(g);return g;}
-function setDistantRepresentation(r,d2){const car=r.car;if(!car.glbModel?.userData.apxModularF1||!distanceBatches?.length)return false;const threshold=distanceThreshold(perfAuto,v612Tier,performanceProfile.settings(perfAuto,v612Tier).integrated);const far=state!==ST.TITLE&&v610Peak(r)<.25&&d2>(car._distanceActive?threshold*.8:threshold)**2;
+function setDistantRepresentation(r,d2){const car=r.car;if(!car.glbModel?.userData.apxModularF1||!distanceBatches?.length)return false;const profile=performanceProfile.settings(perfAuto,v612Tier),threshold=distanceThreshold(perfAuto,v612Tier,profile.integrated);const far=state!==ST.TITLE&&v610Peak(r)<.25&&d2>(car._distanceActive?threshold*.8:threshold)**2;
  if(far&&!car._distanceModel){car._distanceModel=distantModel(car,TEAM_DEF[r.teamIndex]);car._distanceTeam=TEAM_DEF[r.teamIndex]?.code;}
- const active=far&&!!car._distanceModel;car._distanceActive=active;car.glbModel.visible=!active;if(car._distanceModel)car._distanceModel.visible=active;return active;
+ const active=far&&!!car._distanceModel;car._distanceActive=active;car.glbModel.visible=!active;if(car._distanceModel){
+  const level=active&&Number.isFinite(distanceBatches.farTriangles)&&farCarActive(d2,farCarDistance(profile,perfAuto,v612Tier),car._distanceModel.userData.farLOD);
+  if(car._distanceModel.userData.farLOD!==level){car._distanceModel.children.forEach((mesh,i)=>{const b=distanceBatches[i];mesh.geometry=level?(b.farGeometry||b.geometry):b.geometry;});car._distanceModel.userData.farLOD=level;}
+  car._distanceModel.visible=active;
+ }return active;
 }
 
 function updateVisuals(dt) {
@@ -4339,6 +4347,7 @@ function renderFrame(rawFrameMs) {
   if(profile.shadows&&(state!==v612ShadowState||shadowNow-v612ShadowAt>=shadowPeriod)){renderer.shadowMap.needsUpdate=true;v612ShadowAt=shadowNow;v612ShadowState=state;}
   if(state===ST.TITLE)rearMirrors.tick({now:shadowNow,car:player.car,driving:false,integrated:lowEndIntegrated,tier:v612Tier,diagnostic:profile.diagnostic,frameMs:rawFrameMs});
   try { if (window.__apxShowroomRender && window.__apxShowroomRender()) return; } catch (e) { if (!window.__apxPaddockError) { window.__apxPaddockError = true; console.warn("[V6] Paddock:",e); } if(state===ST.TITLE && window.__v66ShowroomActive && window.__v66ShowroomActive()){renderer.setRenderTarget(null);renderer.clear();return;} }
+  terrainLOD.update(camera.position.x,camera.position.z,terrainNearDistance(profile,perfAuto,v612Tier,quality));
   rearMirrors.tick({now:shadowNow,car:player.car,driving:state===ST.PLAYING&&started&&camMode===2&&player.pitT<=0&&!document.hidden,integrated:profile.integrated||lowEndIntegrated,tier:v612Tier,diagnostic:profile.diagnostic,frameMs:rawFrameMs});
   // AutoReset desligado para o monitor V20 contar a cena inteira e todos os passes de pós-processamento.
   if (!post.on) { renderer.setRenderTarget(null); renderer.render(scene, camera); return; }
@@ -4398,7 +4407,7 @@ function frame(now) {
   const gpuSample=state===ST.PLAYING&&started&&!document.hidden&&performanceProfile.ready(now)&&rearMirrors.ready(now)&&gpuTimer.begin();
   try { renderFrame(rawFrameMs); }
   catch (err) { benchmark.error("__apxRenderFrameError",err); } finally { if(gpuSample)gpuTimer.end(); }
-  if(!document.hidden&&state===ST.PLAYING&&started&&raceTime>2&&performanceProfile.ready(now)&&rearMirrors.ready(now))priorFrameSample={generation:benchmark.generation,metrics:{calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,camera:camMode,zone:player.inLim?'pit':('S'+(Math.floor(mod(player.s,L)/(L/3))+1)),tier:v612Tier,shadows:renderer.shadowMap.enabled,profile:performanceProfile.settings(perfAuto,v612Tier).mode,mirrors:rearMirrors.active,peripheralFx:visualBudget.peripheralFx,loadFx:visualBudget.loadFx,racingLineTriangles:visualBudget.racingLineTriangles}};
+  if(!document.hidden&&state===ST.PLAYING&&started&&raceTime>2&&performanceProfile.ready(now)&&rearMirrors.ready(now))priorFrameSample={generation:benchmark.generation,metrics:{calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,camera:camMode,zone:player.inLim?'pit':('S'+(Math.floor(mod(player.s,L)/(L/3))+1)),tier:v612Tier,shadows:renderer.shadowMap.enabled,profile:performanceProfile.settings(perfAuto,v612Tier).mode,mirrors:rearMirrors.active,peripheralFx:visualBudget.peripheralFx,loadFx:visualBudget.loadFx,racingLineTriangles:visualBudget.racingLineTriangles,terrainSavedTriangles:terrainLOD.savedTriangles,terrainCoarseTiles:terrainLOD.coarseTiles}};
   const v612End=performance.now();
   if(priorFrameSample){const round=x=>Math.round(x*100)/100;priorFrameSample.metrics.cpu={sim:round(v612AfterSim-v612Start),visual:round(v612AfterVisual-v612AfterSim),extras:round(v612AfterExtras-v612AfterVisual),render:round(v612End-v612AfterExtras),total:round(v612End-v612Start)};}
   v612CPU.sim+=(v612AfterSim-v612Start-v612CPU.sim)*.06;
@@ -6449,6 +6458,7 @@ function updateRacingLineFrame(t) { if (t - _rlT >= 90) { _rlT = t; updateRacing
 
 // ---------------------------------------------------------------- APLICA O RELEVO
 // Objetos parados: os pequenos sobem inteiros; os grandes (pista, zebras, muros, linha) têm cada vértice ajustado.
+const terrainLOD=createTerrainLOD();
 function applyRelief() {
   if (HG.flat || window.__reliefDone) return;
   window.__reliefDone = true;
@@ -6487,8 +6497,10 @@ function applyRelief() {
   const tm=gp.material.clone();tm.color.setHex(TRACK_ENV.grassTint);tm.depthWrite=true;tm.polygonOffset=true;tm.polygonOffsetFactor=2;tm.polygonOffsetUnits=2;
   for(const tile of terrainTiles(HG)){
     const geo=new THREE.BufferGeometry();
-    geo.setAttribute('position',new THREE.BufferAttribute(tile.position,3));geo.setAttribute('uv',new THREE.BufferAttribute(tile.uv,2));geo.setAttribute('normal',new THREE.BufferAttribute(tile.normal,3));geo.setIndex(new THREE.BufferAttribute(tile.index,1));geo.computeBoundingSphere();
-    const terr=new THREE.Mesh(geo,tm);terr.receiveShadow=true;terr.renderOrder=-1;terr.name='TrackTerrainTile';scene.add(terr);
+    geo.setAttribute('position',new THREE.BufferAttribute(tile.position,3));geo.setAttribute('uv',new THREE.BufferAttribute(tile.uv,2));geo.setAttribute('normal',new THREE.BufferAttribute(tile.normal,3));const plan=coarseTerrainIndices(tile,{protectedVertices:tile.protectedVertices});
+    const indices=new Uint16Array(tile.index.length+(plan.index.length<tile.index.length?plan.index.length:0));indices.set(tile.index);if(plan.index.length<tile.index.length)indices.set(plan.index,tile.index.length);
+    geo.setIndex(new THREE.BufferAttribute(indices,1));geo.computeBoundingSphere();
+    const terr=new THREE.Mesh(geo,tm);terr.receiveShadow=true;terr.renderOrder=-1;terr.name='TrackTerrainTile';scene.add(terr);terrainLOD.add(terr,tile,plan);
   }
   gp.position.y=edge/Math.max(1,ec)-.6;
   console.log('[F1] relevo aplicado');
@@ -9325,7 +9337,7 @@ console.info('[Apex Rush V18] Driver Display do volante redesenhado e sincroniza
   panel.id = 'apxV20Diag';
   panel.setAttribute('aria-label', 'Monitor técnico Apex Rush');
   panel.innerHTML = `
-    <div class="v20d-head"><div class="v20d-title">APEX RUSH · V12.3</div><div class="v20d-actions"><button type="button" data-v20="copy">COPIAR</button><button type="button" data-v20="close">FECHAR</button></div></div>
+    <div class="v20d-head"><div class="v20d-title">APEX RUSH · V12.4</div><div class="v20d-actions"><button type="button" data-v20="copy">COPIAR</button><button type="button" data-v20="close">FECHAR</button></div></div>
     <div class="v20d-grid">
       <div class="v20d-card"><div class="v20d-label">FPS médio</div><div class="v20d-value" data-v20="fps">—</div><div class="v20d-sub" data-v20="low">5% low aprox. —</div></div>
       <div class="v20d-card"><div class="v20d-label">Frame time</div><div class="v20d-value" data-v20="frame">—</div><div class="v20d-sub" data-v20="avg">média —</div></div>
@@ -9372,7 +9384,7 @@ console.info('[Apex Rush V18] Driver Display do volante redesenhado e sincroniza
     const p95 = sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] : 0;
     const gl = renderer.getContext();
     const data = {
-      version: 'V12.3 Racecraft Alpha',
+      version: 'V12.4 Circuit Budget Alpha',
       capturedAt: new Date().toISOString(),
       state: state, camera: camMode, car: CAR_MODEL,
       fpsAverage: mean ? +(1000 / mean).toFixed(1) : null,
@@ -9384,7 +9396,8 @@ console.info('[Apex Rush V18] Driver Display do volante redesenhado e sincroniza
       render: { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures,
         pixelRatio: +renderer.getPixelRatio().toFixed(2), scale: +perfScale.toFixed(2), shadows: !!renderer.shadowMap.enabled,
         buffer: (() => { const v = new THREE.Vector2(); renderer.getDrawingBufferSize(v); return [v.x, v.y]; })() },
-      surfaceMaterial:surfaceMaps?"PBR-CC0":"procedural-fallback", periodicTasks: maintenance.size, simulation:{outerHz:60,physicsHz:120,ticks:simClock.ticks,droppedSeconds:+simClock.droppedSeconds.toFixed(3)}, weather:{rain:weather.rain,water:weather.water,forecast:weather.forecast()}, distanceLOD:{batches:distanceBatches?.length||0,sourceTriangles:distanceBatches?.sourceTriangles||0,triangles:distanceBatches?.triangles||0,active:ais.filter(a=>a.car._distanceActive).length},
+      surfaceMaterial:surfaceMaps?"PBR-CC0":"procedural-fallback", periodicTasks: maintenance.size, simulation:{outerHz:60,physicsHz:120,ticks:simClock.ticks,droppedSeconds:+simClock.droppedSeconds.toFixed(3)}, weather:{rain:weather.rain,water:weather.water,forecast:weather.forecast()}, distanceLOD:{batches:distanceBatches?.length||0,sourceTriangles:distanceBatches?.sourceTriangles||0,triangles:distanceBatches?.triangles||0,farTriangles:distanceBatches?.farTriangles??null,farActive:ais.filter(a=>a.car._distanceActive&&a.car._distanceModel?.userData.farLOD).length,active:ais.filter(a=>a.car._distanceActive).length},
+      terrainLOD:terrainLOD.report(),
       visualBudget:{...visualBudget,updates:visualCadence.report(),postTargetsAllocated:!!post.rtS},
       structuralDamage:{...damageState(player),activeFragments:v610Fragments().length},resourceLifecycle:ownedResources.report(),rearMirrors:rearMirrors.report(),cockpitBudget:{...cockpitBudget,screenSize:wheelRigObj?[wheelRigObj.ctx.canvas.width,wheelRigObj.ctx.canvas.height]:null},benchmark: benchmark.report(),gpuTiming:gpuTimer.report(),environment:{...environmentReport},venue:{...venueReport},crewMotion:{...crewMotionReport},pitService:{...pitServiceVisual.report},
       circuit:{name:TRACKS[TRACK_IDX].n,sector:Math.floor(mod(player.s,L)/(L/3))+1,inPit:!!player.inLim,terrainTiles:scene.children.filter(o=>o.name==='TrackTerrainTile').length,ribbonBatches:scene.userData.ribbonBatches||null},
@@ -10210,6 +10223,6 @@ const mfd=createMfd(mfdRoot,{
  closeOther(){document.getElementById('v66PitCommands')?.classList.remove('open');}
 });
 const resetRaceBeforeMfd=resetRace;resetRace=function(...args){mfd.setOpen(false);window.__v66NextTyre=null;wheelSt.box=false;return resetRaceBeforeMfd(...args);};
-window.__APEX_RUSH_VERSION__='V12.3 Racecraft Alpha';
+window.__APEX_RUSH_VERSION__='V12.4 Circuit Budget Alpha';
 resetRace();showUI();window.__apxModuleComplete=true;last=performance.now();requestAnimationFrame(frame);
 /*<END>*/
