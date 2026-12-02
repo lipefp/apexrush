@@ -1,0 +1,113 @@
+# VERSION_HISTORY — Apex Rush
+
+Este documento reúne o histórico de versões do projeto, incluindo a fase
+anterior ao que está verificado em `docs/CHANGELOG.md`.
+
+**Importante sobre a numeração:** o último commit registrado no GitHub antes
+desta atualização foi a **V40 — Individual Tyre Wear**. Durante o
+desenvolvimento a numeração foi reorganizada, e a versão atual **V12.7 —
+Online Rooms Alpha** é posterior à V40, não uma regressão. A mudança de
+esquema de versionamento reflete uma nova etapa do projeto (migração para
+Vite/ES Modules, assets externos, física em passo fixo), não uma perda de
+trabalho.
+
+## O que é verificado vs. relatado
+
+- `docs/CHANGELOG.md` (V10.1 → V12.7): texto técnico original presente nos
+  READMEs de cada snapshot entregue, verbatim. Cada entrada já documenta o
+  que mudou, o que foi testado e o que ficou pendente.
+- Este arquivo, para a fase V5.5 → V6.12 e V7.0 → V9.x: relato do autor
+  (Felipe) sobre o desenvolvimento nesse período. Não há, neste ambiente,
+  os snapshots/HTML individuais dessas versões para conferir diff a diff —
+  por isso esta seção é descritiva, não um changelog técnico linha a linha.
+  Quando esses arquivos estiverem disponíveis, esta seção deve ser
+  substituída por entradas verificadas.
+
+## Fase 1 — Modelos 3D, física visual e interface (V5.5–V6.12)
+
+| Versão | Principais alterações (relato) |
+|---|---|
+| V5.5 | Correção da suspensão e transferência visual de peso na aceleração e frenagem. |
+| V5.6 | Rodas independentes, suspensão articulada, asas ajustáveis, DRS modular, restauração do FOV. |
+| V5.7 | Identidade das seis equipes, pilotos, pinturas, patrocinadores e capacetes. |
+| V5.8 | Correção da HUD, menu de pausa, acesso ao cockpit, integração do Race Control. |
+| V5.9 | Reformulação dos menus e integração inicial do Claude Design. |
+| V5.10 | Revisões intermediárias da interface. |
+| V6.0 | Experiência de paddock e seleção de equipes. |
+| V6.1 | Ambientação das garagens. |
+| V6.2 | Reformulação da HUD, menus e comandos de box. |
+| V6.3 | Modularização dos carros, pilotos e mecânicos. |
+| V6.4 | Acabamento dos carros e posicionamento do piloto. |
+| V6.5 | Otimização estrutural e desempenho. |
+| V6.6–V6.7 | Revisões intermediárias de estabilidade e modelos. |
+| V6.8–V6.10 | Refinamento dos danos, desprendimento de componentes e efeitos de colisão. |
+| V6.11 | Correção dos pneus, suspensão duplicada e simplificação visual do céu. |
+| V6.12 | Desprendimento integral das asas, reparos e diagnóstico de danos. |
+
+## Fase 2 — Arquitetura e motor gráfico (V7.0–V11.0)
+
+| Versão | Principais alterações (relato) |
+|---|---|
+| V7.0 | Migração do HTML único para Vite, ES Modules, CSS separado, assets externos, scheduler centralizado. |
+| V10.0 RC1 | Física em passo fixo de 120 Hz, interpolação visual, clima progressivo, LOD, Docker. |
+| V10.1–V10.6 | Ver `docs/CHANGELOG.md` — conteúdo verificado a partir daqui. |
+| V10.7–V11.0 | Otimização de texturas, geometria, materiais, iluminação e diagnóstico de GPU. |
+
+A V10.0 consolidou etapas intermediárias da V7.0; não há versões V8/V9
+independentes a reconstruir — o autor confirma que esses números foram
+pulados, não perdidos.
+
+## Fase 3 e 4 — ver `docs/CHANGELOG.md`
+
+A partir da V11.1 o conteúdo técnico de cada versão está verificado e
+documentado em `docs/CHANGELOG.md` (extraído dos READMEs reais de cada
+entrega): materiais PBR, iluminação HDRI, animações Mixamo, volante,
+retrovisores, danos estruturais, IA competitiva, ciclo de vida de sessão e,
+na V12.7, o multiplayer por salas.
+
+## Evolução em números (relato do autor, não medição controlada)
+
+- HTML original: ~51,27 MB → HTML pós-modularização (V7.0): ~12 KB (assets
+  passam a carregar separadamente).
+- Física: passo fixo de 120 Hz.
+- Volante: 332.248 triângulos (original) → 211.359 (V11.6) → 167.442
+  (V12.5) — redução de ~49,6%, citada também em `docs/CHANGELOG.md`.
+- FPS no NUC de referência: evolução relatada de V11.1 → V11.5.2 → V12.2,
+  mas os testes usaram pistas/condições diferentes entre si — **não é um
+  benchmark controlado**, segundo o próprio autor.
+
+## Estado atual
+
+**Versão:** V12.7 — Online Rooms Alpha (publicada em 02/12/2026).
+**Multiplayer:** salas privadas, convite por link, 1×1, largada
+sincronizada, hospedado em `apexrush.duckdns.org` (Oracle Cloud + Caddy).
+**Pendente:** colisão entre jogadores online, classificação centralizada no
+servidor, reconexão automática, sincronização completa de danos, anticheat,
+estabilização de desempenho.
+
+## Roadmap
+
+| Versão | Objetivo | Status |
+|---|---|---|
+| V12.7 | Multiplayer por salas | Publicado e testado |
+| V12.7.1 | Hotfixes multiplayer e deploy | Pendente |
+| V12.8 | Colisões online, classificação, latência e reconexão | Pendente |
+| V12.9 | Polimento visual, desempenho e estabilidade | Pendente |
+| V13.0 | Primeira Beta | Planejado |
+| V13.1 | Multiplayer para mais jogadores | Planejado |
+| V13.2 | Ranking e estatísticas online | Planejado |
+| V14.0 | Evolução competitiva | Planejado |
+
+## Sobre os commits no Git
+
+A sugestão original era recriar um commit por marco (`feat(models): ...`,
+`feat(multiplayer): ...` etc.) cobrindo toda a fase V5–V12. Isso não foi
+feito dessa forma: não temos neste ambiente os snapshots intermediários de
+cada uma dessas micro-versões para gerar diffs reais, e commitar mensagens
+"feat/fix" sem um diff real por trás seria fabricar histórico. Em vez
+disso, os commits criados usam os 4 snapshots completos que de fato
+chegaram (V11.5 Pit Service, V11.5.2 Cockpit Performance, V12.2 Driver
+Dynamics, V12.7 Online Rooms), em ordem cronológica, cada um com o estado
+real daquele ponto do projeto. O patch V11.1→V11.5.1 não foi aplicado por
+exigir o checkout exato da V11.1 (que não está disponível aqui) para
+validar os hashes.
