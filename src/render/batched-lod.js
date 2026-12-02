@@ -25,22 +25,3 @@ export async function buildBatchedCar(THREE,root,yieldTask=()=>new Promise(r=>se
  const result=[...groups.values()].map(b=>{const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(b.p,3));geometry.setAttribute('normal',new THREE.Float32BufferAttribute(b.n,3));geometry.setAttribute('uv',new THREE.Float32BufferAttribute(b.uv,2));geometry.setIndex(b.indices);geometry.computeBoundingSphere();return {geometry,source:b.source};});
  result.sourceTriangles=sourceTriangles;result.triangles=result.reduce((a,b)=>a+b.geometry.index.count/3,0);return result;
 }
-
-// A second shared LOD, built from the existing distant meshes, never from the player's car.
-// Same materials and UV/normal seams. Small or non-reducible batches keep their original geometry.
-export async function buildFarCarLOD(THREE,batches,yieldTask=()=>new Promise(r=>setTimeout(r,0)),cell=.19){
- let count=0;
- for(const b of batches){const g=b.geometry,p=g.attributes.position.array,n=g.attributes.normal.array,uv=g.attributes.uv.array,indices=g.index.array;
-  const q=indices.length>=180?reduceIndexed(p,n,uv,indices,cell):{indices};
-  if(q.indices.length<indices.length){const far=new THREE.BufferGeometry();far.setAttribute('position',new THREE.Float32BufferAttribute(q.p,3));far.setAttribute('normal',new THREE.Float32BufferAttribute(q.n,3));far.setAttribute('uv',new THREE.Float32BufferAttribute(q.uv,2));far.setIndex(q.indices);far.computeBoundingSphere();b.farGeometry=far;}
-  count+=(b.farGeometry||g).index.count/3;await yieldTask();
- }
- batches.farTriangles=count;return batches;
-}
-export function farCarDistance(profile,auto,tier){
- if(profile.mode==='integrated')return 145;
- if(profile.diagnostic||!auto)return Infinity;
- if(profile.integrated)return 145;
- return [Infinity,250,200,160][Math.max(0,Math.min(3,tier))];
-}
-export function farCarActive(d2,threshold,wasFar){return Number.isFinite(threshold)&&d2>(threshold*(wasFar?.8:1))**2;}
