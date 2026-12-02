@@ -83,5 +83,5 @@ export function createRearMirrors(T,renderer,scene,{mode='auto',clock=()=>perfor
  function select(next){if(!budget.select(next))return false;restore();failed=false;last=-Infinity;return true;}
  function resetStats(warmup=0){readyAt=clock()+warmup;stats.refreshes=0;stats.lastCalls=0;stats.lastTriangles=0;stats.submitMs=0;}
  function report(){return {...stats,mode:budget.mode,surfaces:parts.length,ready:parts.filter(p=>p.ready).length,allocated:parts.filter(p=>p.target).length,resolution:[width,height],maxCombinedHz:8,maxPerMirrorHz:4,samplingReady:clock()>=readyAt,frameMeanMs:+ema.toFixed(2)};}
- return {tick,select,report,resetStats,ready:now=>now>=readyAt,dispose:release};
+ return {tick,select,report,resetStats,get active(){return stats.active;},ready:now=>now>=readyAt,dispose:release};
 }

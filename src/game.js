@@ -1,3 +1,5 @@
+import {newDamage,impactPlan,applyImpactPlan,damageState,drsFunctional,DAMAGE_LIMITS} from "./physics/structural-damage.js";
+import {createOwnedResources,restoreDamageVisual} from "./render/resource-lifecycle.js";
 import {createRearMirrors} from "./render/rear-mirrors.js";
 import {isLowEndIntegrated,displayInterval,distanceThreshold,prepareShaders} from "./render/cockpit-budget.js";
 import {repairWheelGeometry} from "./render/wheel-repair.js";
@@ -139,6 +141,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;   // resposta de câmera de 
 renderer.toneMappingExposure = 1.1;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 const gpuTimer=createGpuTimer(renderer.getContext());
+const ownedResources=createOwnedResources();
 const lowEndIntegrated=isLowEndIntegrated(renderer.getContext());
 const performanceProfile=createPerformanceProfile({integrated:lowEndIntegrated});
 const cockpitBudget={autoDetected:lowEndIntegrated,shaderWarmup:{status:"pending"},screenUploads:0,sourceTriangles:0,triangles:0,rearHidden:0};
@@ -1372,16 +1375,19 @@ function addDamage(r, amt, side) {
 }
 
 // V6.10: damage lives in the main module. Scores are calibrated game parameters, not crash-test data.
-function v610Damage(r) { return r._v610Damage || (r._v610Damage={front:[0,0],rear:[0,0],floor:[0,0],pod:[0,0],wheel:[0,0,0,0],pressure:[1,1,1,1]}); }
+function v610Damage(r) { return r._v610Damage || (r._v610Damage=newDamage()); }
 function v610Peak(r){const d=r._v610Damage;return d?Math.max(r.fwd||0,...d.rear,...d.floor,...d.pod,...d.wheel,1-Math.min(...d.pressure)):r.fwd||0;}
 function v610Effects(r){const d=r._v610Damage;if(!d)return {front:1,rear:1,brake:1,power:1,cap:Infinity,pull:0};const w=d.wheel,p=d.pressure;const f=Math.max(w[0],w[1]),b=Math.max(w[2],w[3]);const lowF=Math.min(p[0],p[1]),lowR=Math.min(p[2],p[3]);const floor=Math.max(...d.floor),rear=Math.max(...d.rear),pod=Math.max(...d.pod);const critical=Math.max(...w)>=.82;return {front:Math.max(.22,1-.27*(r.fwd||0)-((r.fwd||0)>=.60?.24:0)-.18*floor-.42*f-.35*(1-lowF)),rear:Math.max(.25,1-.24*rear-(rear>=.70?.20:0)-.23*floor-.42*b-.36*(1-lowR)),brake:Math.max(.28,1-.35*Math.max(f,b)-.35*(1-Math.min(lowF,lowR))),power:Math.max(.35,1-.25*pod-.30*b-.22*(1-lowR)),cap:critical?8:Math.min(1,lowF,lowR)<.28?25:Infinity,pull:((w[0]-w[1])*.20+(p[1]-p[0])*.15+((r.dmgR||0)-(r.dmgL||0))*.04)};}
 function v610TickDamage(r,dt){const d=r._v610Damage;if(!d)return;for(let i=0;i<4;i++){if(d.wheel[i]>.30)d.pressure[i]=Math.max(.08,d.pressure[i]-dt*(d.wheel[i]-.30)*.17);}}
-function v610Impact(r,speed,wx,wz,contactAxle=0){if(!(speed>2.5)||r.pitT>0)return;const h=r.h||0, x=wx*Math.cos(h)-wz*Math.sin(h), z=wx*Math.sin(h)+wz*Math.cos(h);const side=x>0?0:1;const d=v610Damage(r),energy=clamp((speed-2.5)/34,0,1.4);const longitudinal=Math.abs(z)>=Math.abs(x)*.85;const front=contactAxle!==0?contactAxle>0:z>=0;const add=(a,i,k)=>a[i]=Math.min(1,a[i]+energy*k);const peakBefore=v610Peak(r);if(longitudinal&&front){addDamage(r,Math.min(1,energy*.92),side?-1:1);d.front[side]=side?r.dmgL:r.dmgR;if(speed>19)add(d.wheel,side,.38);}
-else if(longitudinal){add(d.rear,side,.76);if(speed>19)add(d.wheel,2+side,.42);}
-else{add(d.pod,side,.67);add(d.floor,side,.53);if(speed>9){const wi=(front?0:2)+side;add(d.wheel,wi,speed>34?1.05:.72);if(speed>28)add(d.wheel,(front?2:0)+side,.20);}if(speed>10&&front){addDamage(r,energy*(contactAxle>0?.65:.42),side?-1:1);d.front[side]=side?r.dmgL:r.dmgR;}}
-if(speed>9&&!(longitudinal&&front))spawnDebris(r,side?-1:1,Math.min(8,3+Math.round(energy*4)));
-if(r===player&&peakBefore<.82&&Math.max(...d.wheel)>=.82){radio('Suspensão quebrada. Reduza imediatamente e retorne ao box se for seguro.','suspension',9);showMsg('SUSPENSÃO CRÍTICA',3);}
-else if(r===player&&peakBefore<.35&&v610Peak(r)>=.35)radio('Dano detectado. Consulte o rádio para diagnóstico.','damage610',7);
+function v610Impact(r,speed,wx,wz,contactAxle=0){
+ if(r.pitT>0)return;const plan=impactPlan(speed,wx,wz,r.h||0,contactAxle);if(!plan)return;
+ const d=v610Damage(r),before=damageState(r),peakBefore=v610Peak(r);
+ for(let i=0;i<2;i++)if(plan.frontWing[i]>0)addDamage(r,Math.min(1,plan.frontWing[i]),i===0?1:-1);
+ applyImpactPlan(d,plan);const after=damageState(r);
+ if(after.rearLost){r.drs=false;r.drsElig=false;}
+ if(speed>9&&!(plan.longitudinal&&plan.front))spawnDebris(r,plan.side?-1:1,Math.min(8,3+Math.round(plan.energy*4)));
+ if(r===player&&after.criticalWheels.some((hit,i)=>hit&&!before.criticalWheels[i])){radio('Suspensão quebrada. Reduza imediatamente e retorne ao box se for seguro.','suspension',9);showMsg('SUSPENSÃO CRÍTICA',3);}
+ else if(r===player&&peakBefore<.35&&v610Peak(r)>=.35)radio('Dano detectado. Consulte o rádio para diagnóstico.','damage610',7);
 }
 function v610Diagnosis(r){const d=r._v610Damage;const pct=n=>Math.round((n||0)*100)+'%';if(v610Peak(r)<.01)return 'Nenhum dano detectado.';if(!d)return 'Asa dianteira: '+pct(r.fwd)+'. Recomenda-se avaliação no box.';const names=['DE','DD','TE','TD'];let out=['Asa dianteira '+pct(r.fwd),'asa traseira '+pct(Math.max(...d.rear)),'assoalho '+pct(Math.max(...d.floor)),'sidepods '+pct(Math.max(...d.pod))];for(let i=0;i<4;i++){if(d.wheel[i]>.02)out.push('suspensão '+names[i]+' '+pct(d.wheel[i]));if(d.pressure[i]<.99)out.push('pressão relativa '+names[i]+' '+pct(d.pressure[i]));}return out.join(' · ')+'. '+(Math.max(...d.wheel)>=.82?'Dano crítico: velocidade reduzida.':v610Peak(r)>.30?'Recomendamos retornar ao box.':'Monitore o comportamento do carro.');}
 function v610Fragments(){return scene.userData.v610Fragments||(scene.userData.v610Fragments=[]);}
@@ -1395,18 +1401,20 @@ function assembly(n,amount,threshold,side){const q=c.parts[n];if(!q)return false
   if(amount>=threshold){if(!c.broken.has(n)){if(active)v610Detach(q.o,r,side||1);c.broken.add(n);if(r===player&&active){showMsg(n==='Front_Aero_Group'?'ASA DIANTEIRA PERDIDA':'ASA TRASEIRA PERDIDA',3);radio(n==='Front_Aero_Group'?'Perdemos a asa dianteira. Retorne ao box.':'Perdemos a asa traseira. Reduza e retorne ao box.','wing-loss',8);}}q.o.visible=false;return true;}
   if(amount<=0){c.broken.delete(n);q.o.visible=q.visible;}return c.broken.has(n);
 }
-const frontLost=assembly('Front_Aero_Group',front,.60,Math.sign(asym)),rearLost=assembly('Rear_Aero_Group',rear,.70,Math.sign((d?.rear[0]||0)-(d?.rear[1]||0)));
-function part(n,amount,side,detach=false){const q=c.parts[n];if(!q)return;const o=q.o;if(detach&&amount>=.38){if(!c.broken.has(n)){if(active)v610Detach(o,r,side);c.broken.add(n);}o.visible=false;return;}c.broken.delete(n);o.visible=q.visible;o.position.copy(q.p);o.rotation.copy(q.rot);o.scale.copy(q.scale);o.rotation.z+=side*amount*.34;o.rotation.x+=amount*.16;}
+const frontLost=assembly('Front_Aero_Group',front,DAMAGE_LIMITS.frontWing,Math.sign(asym)),rearLost=assembly('Rear_Aero_Group',rear,DAMAGE_LIMITS.rearWing,Math.sign((d?.rear[0]||0)-(d?.rear[1]||0)));
+function part(n,amount,side,detach=false){const q=c.parts[n];if(!q)return;const o=q.o;if(detach&&amount>=DAMAGE_LIMITS.part){if(!c.broken.has(n)){if(active)v610Detach(o,r,side);c.broken.add(n);}o.visible=false;return;}c.broken.delete(n);o.visible=q.visible;o.position.copy(q.p);o.rotation.copy(q.rot);o.scale.copy(q.scale);o.rotation.z+=side*amount*.34;o.rotation.x+=amount*.16;}
 for(let i=0;i<2;i++){const side=i?-1:1,tag=i?'right':'left',wing=i?dl:dr;if(!frontLost){part('front_wing_endplate_'+tag,wing,side,true);part('front_outwash_foot_'+tag,wing,side,true);}if(!rearLost)part('rear_wing_endplate_'+tag,d?.rear[i]||0,side,true);part('sidepod_'+tag,d?.pod[i]||0,side);part('floor_edge_scroll_'+tag,d?.floor[i]||0,side,true);const q=c.parts['sidepod_'+tag];if(q)q.o.scale.x=q.scale.x*(1-(d?.pod[i]||0)*.09);}
 part('nose_cone',front*.45,Math.sign(asym));const nose=c.parts.nose_cone;if(nose)nose.o.scale.z=nose.scale.z*(1-front*.12);
 // Add damage to the existing aero articulation, preserving setup and DRS at zero damage.
 for(const [n,amount,sign] of [['front_wing_mainplane',front,Math.sign(asym)],['AR_FrontWing_Hinge',front,Math.sign(asym)],['rear_wing_mainplane',rear,Math.sign((d?.rear[1]||0)-(d?.rear[0]||0))],['AR_DRS_Hinge',rear,Math.sign((d?.rear[1]||0)-(d?.rear[0]||0))]]){const q=c.parts[n];if(!q)continue;if((n==='front_wing_mainplane'||n==='AR_FrontWing_Hinge')?frontLost:rearLost)continue;const o=q.o;o.rotation.z=q.rot.z+sign*amount*.34;o.rotation.x+=amount*.22;o.visible=q.visible;if(n==='AR_FrontWing_Hinge'||n==='AR_DRS_Hinge'){if(amount>=.94){if(!c.broken.has(n)){if(active)v610Detach(o,r,sign||1);c.broken.add(n);}o.visible=false;}else c.broken.delete(n);}}
 for(let i=0;i<c.wheels.length;i++){const a=c.wheels[i],w=a.w,p=w.pivot,side=w.x<0?-1:1,hit=d?.wheel[i]||0,flat=1-(d?.pressure[i]??1),loose=clamp((hit-.25)/.75,0,1);p.position.x=a.p.x+side*loose*.24;p.position.z=a.p.z-loose*.19;p.position.y=w.currentY-loose*.06;p.rotation.x=a.rot.x-loose*.26;p.rotation.z=a.rot.z+side*loose*.82;p.rotation.y=(w.front?p.rotation.y:a.rot.y)+side*loose*.10; if(w.tireMesh&&a.tire){w.tireMesh.scale.y*=1-flat*.16;w.tireMesh.scale.z*=1-flat*.16;}for(const l of car._apxSuspensionLinks||[])if(l.pivot===p)l.mesh.visible=hit<.82;
 // Tether: retained wheel remains attached by a short cable after suspension failure.
-if(hit>=.82&&!a.cable){const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute([0,0,0,0,0,0],3));a.cable=new THREE.Line(geo,new THREE.LineBasicMaterial({color:0x30343b}));a.cable.frustumCulled=false;c.model.add(a.cable);}if(a.cable){a.cable.visible=hit>=.82;if(a.cable.visible){const pos=a.cable.geometry.attributes.position;pos.setXYZ(0,a.p.x*.45,a.p.y+.1,a.p.z);pos.setXYZ(1,p.position.x,p.position.y,p.position.z);pos.needsUpdate=true;}}
+if(hit>=.82&&!a.cable){const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute([0,0,0,0,0,0],3));a.cable=new THREE.Line(ownedResources.own(c.model,geo),ownedResources.own(c.model,new THREE.LineBasicMaterial({color:0x30343b})));a.cable.frustumCulled=false;c.model.add(a.cable);}if(a.cable){a.cable.visible=hit>=.82;if(a.cable.visible){const pos=a.cable.geometry.attributes.position;pos.setXYZ(0,a.p.x*.45,a.p.y+.1,a.p.z);pos.setXYZ(1,p.position.x,p.position.y,p.position.z);pos.needsUpdate=true;}}
 }}
 
-function resetDamage(r) { r.dmgL = r.dmgR = r.fwd = 0; r._v610Damage=null; if(r.car?._v610Visual){v610VisualDamage(r.car,r);} }
+function resetDamage(r) { r.dmgL = r.dmgR = r.fwd = 0; r._v610Damage=null; r.drs=false;
+ const car=r.car;if(car?._v610Visual){restoreDamageVisual(car._v610Visual,ownedResources);for(const l of car._apxSuspensionLinks||[])l.mesh.visible=true;applyApexModularAeroPose(car,0);updateApexModularSuspensionLinks(car);}
+}
 function updateParticles(dt) {
   updateSkidMarks(dt);
   for (const q of debris) {
@@ -1682,8 +1690,8 @@ function syncCompoundVisualsForRacer(racer) {
     if (!marker || !marker.material) return;
     if (!marker.userData.v37CompoundMaterialOwned) {
       marker.material = Array.isArray(marker.material)
-        ? marker.material.map(m => m && m.clone ? m.clone() : m)
-        : (marker.material.clone ? marker.material.clone() : marker.material);
+        ? marker.material.map(m => m && m.clone ? ownedResources.own(car.glbModel||car.group,m.clone()) : m)
+        : (marker.material.clone ? ownedResources.own(car.glbModel||car.group,marker.material.clone()) : marker.material);
       marker.userData.v37CompoundMaterialOwned = true;
     }
     const materials = Array.isArray(marker.material) ? marker.material : [marker.material];
@@ -2474,6 +2482,7 @@ function cycleCam() {
 function toggleDRS() {
   const p = player;
   if (state !== ST.PLAYING || !started || p.finished) return;
+  if(!drsFunctional(p)){p.drs=false;showMsg("DRS INDISPONÍVEL · ASA TRASEIRA",2);return;}
   if (p.drs) p.drs = false;
   else if (p.drsZone && p.drsElig) { p.drs = true; audio.beep(1250, 0.06, 0.08); audio.drsOpen(); }
 }
@@ -2573,6 +2582,7 @@ function gapAhead(r) {
 }
 const lapOf = r => r === player ? player.lap : Math.floor(r.dist / L) + 1;
 function drsStep(r, speed) {
+  if(!drsFunctional(r)){r.drs=false;r.drsElig=false;r.drsZone=inDRS(r.s);return;}
   if (!DRS_ZONES.length) return;
   const enabled = lapOf(r) >= 2 && !r.finished;
   // linha de detecção: elegível se estiver a menos de 1 s do carro da frente
@@ -4033,7 +4043,7 @@ let v611HudLast=-Infinity;
 let distanceBatches=null, distanceMaterials=new Map();
 async function initDistanceBatches(){if(!distanceBatches&&f26Template?.userData.apxModularF1)distanceBatches=await buildBatchedCar(THREE,f26Template,undefined,lowEndIntegrated ? .095 : .065);}
 function distantModel(car,team){if(!distanceBatches?.length)return null;const key=team?.code||'default';let mats=distanceMaterials.get(key);if(!mats){mats=distanceBatches.map(({source})=>{const m=source.clone(),n=m.name||'';if('clearcoat' in m)m.clearcoat=0;m.normalMap=null;if(team){if(/corsa|vermilion/i.test(n))m.color.setHex(team.primary);else if(/solar red/i.test(n))m.color.setHex(team.accent);else if(/oxblood/i.test(n))m.color.setHex(team.primary).multiplyScalar(.42);}return m;});distanceMaterials.set(key,mats);}const g=new THREE.Group();g.name='Apex_DistanceBatch';distanceBatches.forEach((b,i)=>{const mesh=new THREE.Mesh(b.geometry,mats[i]);mesh.castShadow=false;g.add(mesh);});g.visible=false;car.group.add(g);return g;}
-function setDistantRepresentation(r,d2){const car=r.car;if(!car.glbModel?.userData.apxModularF1||!distanceBatches?.length)return false;const threshold=distanceThreshold(perfAuto,v612Tier,performanceProfile.settings(perfAuto,v612Tier).integrated);const far=state!==ST.TITLE&&v610Peak(r)<.01&&d2>(car._distanceActive?threshold*.8:threshold)**2;
+function setDistantRepresentation(r,d2){const car=r.car;if(!car.glbModel?.userData.apxModularF1||!distanceBatches?.length)return false;const threshold=distanceThreshold(perfAuto,v612Tier,performanceProfile.settings(perfAuto,v612Tier).integrated);const far=state!==ST.TITLE&&v610Peak(r)<.25&&d2>(car._distanceActive?threshold*.8:threshold)**2;
  if(far&&!car._distanceModel){car._distanceModel=distantModel(car,TEAM_DEF[r.teamIndex]);car._distanceTeam=TEAM_DEF[r.teamIndex]?.code;}
  const active=far&&!!car._distanceModel;car._distanceActive=active;car.glbModel.visible=!active;if(car._distanceModel)car._distanceModel.visible=active;return active;
 }
@@ -4386,12 +4396,15 @@ function renderFrame(rawFrameMs) {
 }
 
 // ---------------------------------------------------------------- Loop principal
-let last = performance.now(), v612RCHudAt=-Infinity;
-document.addEventListener('visibilitychange',()=>{last=performance.now();simClock.suspend();rememberPoses();});
+let last = performance.now(), v612RCHudAt=-Infinity, priorFrameSample=null;
+document.addEventListener('visibilitychange',()=>{last=performance.now();priorFrameSample=null;simClock.suspend();rememberPoses();});
 let _extrasFrameFn = null; // set pelas features extras
 function frame(now) {
   requestAnimationFrame(frame);
   const rawFrameMs = Math.max(0, now - last); last = now;
+  if(document.hidden){priorFrameSample=null;simClock.suspend();rememberPoses();return;}
+  if(priorFrameSample&&priorFrameSample.generation===benchmark.generation&&state===ST.PLAYING&&started)benchmark.sample(rawFrameMs,priorFrameSample.metrics);
+  priorFrameSample=null;
   updateAutoPerformance(rawFrameMs);
   let dt = rawFrameMs / 1000;
   if (!(dt > 0)) dt = 0; else if (dt > 0.05) dt = 0.05;   // clamp protege a física em quedas de FPS ou troca de aba
@@ -4423,7 +4436,7 @@ function frame(now) {
   const gpuSample=state===ST.PLAYING&&started&&!document.hidden&&performanceProfile.ready(now)&&rearMirrors.ready(now)&&gpuTimer.begin();
   try { renderFrame(rawFrameMs); }
   catch (err) { benchmark.error("__apxRenderFrameError",err); } finally { if(gpuSample)gpuTimer.end(); }
-  if(!document.hidden&&state===ST.PLAYING&&started&&raceTime>2&&performanceProfile.ready(now)&&rearMirrors.ready(now))benchmark.sample(rawFrameMs,{calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,camera:camMode,zone:player.inLim?'pit':('S'+(Math.floor(mod(player.s,L)/(L/3))+1))});
+  if(!document.hidden&&state===ST.PLAYING&&started&&raceTime>2&&performanceProfile.ready(now)&&rearMirrors.ready(now))priorFrameSample={generation:benchmark.generation,metrics:{calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,camera:camMode,zone:player.inLim?'pit':('S'+(Math.floor(mod(player.s,L)/(L/3))+1)),tier:v612Tier,shadows:renderer.shadowMap.enabled,profile:performanceProfile.settings(perfAuto,v612Tier).mode,mirrors:rearMirrors.active}};
   const v612End=performance.now();
   v612CPU.sim+=(v612AfterSim-v612Start-v612CPU.sim)*.06;
   v612CPU.visual+=(v612AfterVisual-v612AfterSim-v612CPU.visual)*.06;
@@ -4591,7 +4604,7 @@ function applyApexTeamLook(car, team) {
     if (part !== 'body' && part !== 'accent') return;
     const materials = Array.isArray(obj.material) ? obj.material : [obj.material];
     const next = materials.map(source => {
-      const material = source.clone();
+      const material = ownedResources.owns(root,source)?source:ownedResources.own(root,source.clone());
       if (material.color) material.color.setHex(part === 'accent' ? team.accent : team.primary);
       if (material.emissive) { material.emissive.setHex(0x000000); material.emissiveIntensity = 0; }
       material.needsUpdate = true; return material;
@@ -4601,7 +4614,7 @@ function applyApexTeamLook(car, team) {
   if (car.helmet && car.helmet.traverse) car.helmet.traverse(obj => {
     if (!obj.isMesh || !obj.material) return;
     const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-    const next = mats.map(source => { const m = source.clone(); if (m.color && !/visor/i.test(m.name || '')) m.color.setHex(team.accent); m.needsUpdate = true; return m; });
+    const next = mats.map(source => { const m = ownedResources.owns(car.helmet,source)?source:ownedResources.own(car.helmet,source.clone()); if (m.color && !/visor/i.test(m.name || '')) m.color.setHex(team.accent); m.needsUpdate = true; return m; });
     obj.material = Array.isArray(obj.material) ? next : next[0];
   });
   if (car.glbModel && car.glbModel.getObjectByName) {
@@ -4611,7 +4624,7 @@ function applyApexTeamLook(car, team) {
       const n = (obj.name || '').toLowerCase();
       if (!/(helmet|suit|uniform|glove|racewear)/.test(n)) return;
       const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-      const next = mats.map(source => { const m = source.clone(); if (m.color && !/visor/.test(n)) m.color.setHex(/helmet/.test(n) ? team.accent : team.primary); m.needsUpdate = true; return m; });
+      const next = mats.map(source => { const m = ownedResources.owns(root,source)?source:ownedResources.own(root,source.clone()); if (m.color && !/visor/.test(n)) m.color.setHex(/helmet/.test(n) ? team.accent : team.primary); m.needsUpdate = true; return m; });
       obj.material = Array.isArray(obj.material) ? next : next[0];
     });
   }
@@ -5122,7 +5135,7 @@ function updateCarFx(car, halo, dL, dR) {
     if(car._v611HaloModel!==model){
       car._v611HaloModel=model;car._v611HaloMeshes=[];car._v611HaloFade=null;
       const root=model.getObjectByName('halo');
-      if(root)root.traverse(o=>{if(!o.isMesh)return;o.material=Array.isArray(o.material)?o.material.map(m=>m.clone()):o.material.clone();car._v611HaloMeshes.push(o);});
+      if(root)root.traverse(o=>{if(!o.isMesh)return;o.material=Array.isArray(o.material)?o.material.map(m=>ownedResources.own(model,m.clone())):ownedResources.own(model,o.material.clone());car._v611HaloMeshes.push(o);});
     }
     if(car._v611HaloFade!==fade){
       car._v611HaloFade=fade;
@@ -6163,12 +6176,20 @@ function makePlayerModel() {
   if (CAR_MODEL === 'apex') return prepApexModel(makeApexCarGroup());
   return bigCarModel ? bigCarModel.clone(true) : baseCarModel ? baseCarModel.clone(true) : prepApexModel(makeApexCarGroup());
 }
+function releaseCarModel(car){
+ const old=car.glbModel;if(!old)return;
+ // Temporary detached pieces borrow the model's geometry/materials.
+ pitServiceVisual.clear();v610ClearFragments();
+ restoreDamageVisual(car._v610Visual,ownedResources);car.group.remove(old);ownedResources.dispose(old);
+ if(car._distanceModel)car.group.remove(car._distanceModel);
+ car._distanceModel=null;car._distanceActive=false;car._v610Visual=null;car._v611HaloModel=null;car._v611HaloMeshes=[];car._v612LODModel=null;car._v612LODM=[];car._v66PaintRoot=null;car._rideBody=null;
+}
 function attachAiModel(ai, idx) {
   const clone = CAR_MODEL === 'f26' && f26Gltf ? f26Tpl().clone(true) : CAR_MODEL === 'f1' && f1Gltf ? f1Tpl().clone(true) : CAR_MODEL === 'apex' ? apexTpl().clone(true) : baseCarModel ? baseCarModel.clone(true) : apexTpl().clone(true);
   const team = TEAM_DEF[ai.teamIndex] || TEAM_DEF[(idx + 1) % TEAM_DEF.length];
   if (!clone.userData?.apxModularF1) tintCarModel(clone, team ? team.primary : AI_COLORS[idx % AI_COLORS.length]);
   hideProcedural(ai.car);
-  if (ai.car.glbModel) ai.car.group.remove(ai.car.glbModel);
+  releaseCarModel(ai.car);
   ai.car.glbModel = clone; ai.car.group.add(clone);if(ai.car.helmet)ai.car.helmet.visible=false;
   bindApexModularF1(ai.car, clone);
   if (team) applyApexTeamLook(ai.car, team);
@@ -6305,7 +6326,7 @@ function tintApexModularF1(model, primaryHex, accentHex) {
     if (cache.has(source)) return cache.get(source);
     const n = (source.name || '').toLowerCase();
     if(!/corsa|vermilion|solar red|oxblood/.test(n))return source;
-    const m = owned.has(source)?source:source.clone();owned.add(m);
+    const m = owned.has(source)?source:ownedResources.own(model,source.clone());owned.add(m);
     if (/corsa|vermilion/.test(n)) m.color.setHex(pHex);
     else if (/solar red/.test(n)) m.color.setHex(aHex);
     else if (/oxblood/.test(n)) m.color.setHex(pHex).multiplyScalar(0.42);
@@ -6335,7 +6356,7 @@ function tintCarModel(model, hex) {
 function attachPlayerModel(model) {
   rearMirrors.dispose();
   const car = player.car;
-  if (car.glbModel) car.group.remove(car.glbModel);
+  releaseCarModel(car);
   if (!car.procWheel) { car.procWheel = car.wheel; car.procLeds = car.leds; }
   const ap = model.apex || null;               // carro do handoff traz volante e tela próprios
   const rig = wheelRig();
@@ -6361,15 +6382,15 @@ function attachPlayerModel(model) {
 window.__carsReady = true;
 window.__crewReady = true;
 window.__APEX_MODEL_DIAG = {
-  base: GLTFLoader ? 'loading' : 'procedural-fallback',
-  driver: 'pending', helmet: 'pending', wheel: 'pending', f26: 'pending',
-  f1: 'not-requested', mclaren: 'pending', mechanic: 'pending', selected: CAR_MODEL
+  base: GLTFLoader ? 'not-requested' : 'procedural-fallback',
+  driver: 'not-requested', helmet: 'not-requested', wheel: 'pending', f26: 'pending',
+  f1: 'not-requested', mclaren: 'not-requested', mechanic: 'pending', selected: CAR_MODEL
 };
 // V6.7: load repaired driver independently and share geometry among all cars.
 let v67DriverAsset=null,v67SeatedTemplate=null;
-function v67PaintPilot(root,team){const mats=new Map();root.traverse(o=>{if(!o.isMesh||!o.material)return;const paint=src=>{if(mats.has(src))return mats.get(src);const c=src.clone(),n=src.name||'';if(/vermilion|corsa/i.test(n))c.color.setHex(team.primary);else if(/scarlet|pewter/i.test(n))c.color.setHex(team.accent);else if(/oxblood/i.test(n))c.color.setHex(team.trim);mats.set(src,c);return c;};o.material=Array.isArray(o.material)?o.material.map(paint):paint(o.material);});}
+function v67PaintPilot(root,team,owner=root){const mats=new Map();root.traverse(o=>{if(!o.isMesh||!o.material)return;const paint=src=>{if(mats.has(src))return mats.get(src);const c=ownedResources.owns(owner,src)?src:ownedResources.own(owner,src.clone()),n=src.name||'';if(/vermilion|corsa/i.test(n))c.color.setHex(team.primary);else if(/scarlet|pewter/i.test(n))c.color.setHex(team.accent);else if(/oxblood/i.test(n))c.color.setHex(team.trim);mats.set(src,c);return c;};o.material=Array.isArray(o.material)?o.material.map(paint):paint(o.material);});}
 function v67MakeSeated(){if(!v67DriverAsset)return null;if(!v67SeatedTemplate){const g=new THREE.Group();v67DriverAsset.scene.traverse(o=>{if(!o.isMesh||!o.geometry.index)return;const p=o.geometry.attributes.position,idx=o.geometry.index,arr=[];for(let i=0;i<idx.count;i+=3){const a=idx.getX(i),b=idx.getX(i+1),c=idx.getX(i+2);if(Math.min(p.getY(a),p.getY(b),p.getY(c))>1.20)arr.push(a,b,c);}if(!arr.length)return;const geo=new THREE.BufferGeometry();for(const k in o.geometry.attributes)geo.setAttribute(k,o.geometry.attributes[k]);geo.setIndex(arr);geo.computeBoundingSphere();const mesh=new THREE.Mesh(geo,o.material);mesh.position.set(0,-.92,-.18);mesh.castShadow=true;g.add(mesh);});g.scale.setScalar(.94);g.name='seatedDriver';v67SeatedTemplate=g;}return v67SeatedTemplate.clone(true);}
-function v67InstallPilot(car,team){if(!car?.glbModel?.userData.apxModularF1||!v67DriverAsset)return;let d=car.glbModel.getObjectByName('seatedDriver');if(!d){d=v67MakeSeated();if(!d)return;car.glbModel.add(d);}if(d.userData.team!==team.code){v67PaintPilot(d,team);d.userData.team=team.code;}if(car.helmet)car.helmet.visible=false;}
+function v67InstallPilot(car,team){if(!car?.glbModel?.userData.apxModularF1||!v67DriverAsset)return;let d=car.glbModel.getObjectByName('seatedDriver');if(!d){d=v67MakeSeated();if(!d)return;car.glbModel.add(d);}if(d.userData.team!==team.code){v67PaintPilot(d,team,car.glbModel);d.userData.team=team.code;}if(car.helmet)car.helmet.visible=false;}
 const v67DriverPromise=GLTFLoader?new GLTFLoader().loadAsync(PIT_MECHANIC_URL).then(g=>{v67DriverAsset=g;window.__v66CrewAsset={scene:g.scene};window.__APEX_MODEL_DIAG.mechanic='ready-repaired-static';return g;}).catch(e=>{console.warn('[V6.7] driver',e);return null;}):Promise.resolve(null);
 // V6.6: main car does not depend on the optional base model or external wheel/helmet.
 if (GLTFLoader) {
@@ -9393,7 +9414,7 @@ console.info('[Apex Rush V18] Driver Display do volante redesenhado e sincroniza
   panel.id = 'apxV20Diag';
   panel.setAttribute('aria-label', 'Monitor técnico Apex Rush');
   panel.innerHTML = `
-    <div class="v20d-head"><div class="v20d-title">APEX RUSH · V11.7</div><div class="v20d-actions"><button type="button" data-v20="copy">COPIAR</button><button type="button" data-v20="close">FECHAR</button></div></div>
+    <div class="v20d-head"><div class="v20d-title">APEX RUSH · V12.0</div><div class="v20d-actions"><button type="button" data-v20="copy">COPIAR</button><button type="button" data-v20="close">FECHAR</button></div></div>
     <div class="v20d-grid">
       <div class="v20d-card"><div class="v20d-label">FPS médio</div><div class="v20d-value" data-v20="fps">—</div><div class="v20d-sub" data-v20="low">5% low aprox. —</div></div>
       <div class="v20d-card"><div class="v20d-label">Frame time</div><div class="v20d-value" data-v20="frame">—</div><div class="v20d-sub" data-v20="avg">média —</div></div>
@@ -9440,7 +9461,7 @@ console.info('[Apex Rush V18] Driver Display do volante redesenhado e sincroniza
     const p95 = sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] : 0;
     const gl = renderer.getContext();
     const data = {
-      version: 'V11.7 Rear View Alpha',
+      version: 'V12.0 Stability Alpha',
       capturedAt: new Date().toISOString(),
       state: state, camera: camMode, car: CAR_MODEL,
       fpsAverage: mean ? +(1000 / mean).toFixed(1) : null,
@@ -9453,13 +9474,13 @@ console.info('[Apex Rush V18] Driver Display do volante redesenhado e sincroniza
         pixelRatio: +renderer.getPixelRatio().toFixed(2), scale: +perfScale.toFixed(2), shadows: !!renderer.shadowMap.enabled,
         buffer: (() => { const v = new THREE.Vector2(); renderer.getDrawingBufferSize(v); return [v.x, v.y]; })() },
       surfaceMaterial:surfaceMaps?"PBR-CC0":"procedural-fallback", periodicTasks: maintenance.size, simulation:{outerHz:60,physicsHz:120,ticks:simClock.ticks,droppedSeconds:+simClock.droppedSeconds.toFixed(3)}, weather:{rain:weather.rain,water:weather.water,forecast:weather.forecast()}, distanceLOD:{batches:distanceBatches?.length||0,sourceTriangles:distanceBatches?.sourceTriangles||0,triangles:distanceBatches?.triangles||0,active:ais.filter(a=>a.car._distanceActive).length},
-      rearMirrors:rearMirrors.report(),cockpitBudget:{...cockpitBudget,screenSize:wheelRigObj?[wheelRigObj.ctx.canvas.width,wheelRigObj.ctx.canvas.height]:null},benchmark: benchmark.report(),gpuTiming:gpuTimer.report(),environment:{...environmentReport},venue:{...venueReport},crewMotion:{...crewMotionReport},pitService:{...pitServiceVisual.report},
+      structuralDamage:{...damageState(player),activeFragments:v610Fragments().length},resourceLifecycle:ownedResources.report(),rearMirrors:rearMirrors.report(),cockpitBudget:{...cockpitBudget,screenSize:wheelRigObj?[wheelRigObj.ctx.canvas.width,wheelRigObj.ctx.canvas.height]:null},benchmark: benchmark.report(),gpuTiming:gpuTimer.report(),environment:{...environmentReport},venue:{...venueReport},crewMotion:{...crewMotionReport},pitService:{...pitServiceVisual.report},
       circuit:{name:TRACKS[TRACK_IDX].n,sector:Math.floor(mod(player.s,L)/(L/3))+1,inPit:!!player.inLim,terrainTiles:scene.children.filter(o=>o.name==='TrackTerrainTile').length,ribbonBatches:scene.userData.ribbonBatches||null},
       tyreContact: { compound:TYRE[player.comp].n,temperaturesC:tireTemp4.slice(),wear:tireWear4.slice(),pressure:player._v610Damage?.pressure||[1,1,1,1],front:player.gripFrontMeasured,rear:player.gripRearMeasured,offroad:player.offroad,wheelClearanceBeforeCorrection:player.car.wheelSuspension.map(w=>w.contactGap??null),wheelCorrection:player.car.wheelSuspension.map(w=>w.contactCorrection??null) },
       modelAssets: window.__APEX_MODEL_DIAG || null,
       carsReady: !!window.__carsReady, crewReady: !!window.__crewReady,
       audio: { context: audio.ctx ? audio.ctx.state : 'not-started', samples: audio.sampleState || 'unknown', effects: audio.effects?.report()||null, muted: !!audio.muted },
-      webgl: { contextLost: gl.isContextLost(), maxTextureSize: renderer.capabilities.maxTextureSize },
+      webgl: { contextLost: gl.isContextLost(), maxTextureSize: renderer.capabilities.maxTextureSize,renderer: (()=>{try{const e=gl.getExtension("WEBGL_debug_renderer_info");return e?gl.getParameter(e.UNMASKED_RENDERER_WEBGL):null;}catch{return null;}})() },
       errors: errors.slice(-8)
     };
     return JSON.stringify(data, null, 2);
@@ -10266,15 +10287,15 @@ body.apxV16Off-dash #dash{display:none!important;}
 // V10.4: UI module consumes actual engine state; no second simulation or render loop.
 const mfdRoot=document.createElement('div');mfdRoot.id='apxMfd';document.body.appendChild(mfdRoot);
 const mfd=createMfd(mfdRoot,{
- read(){const d=player._v610Damage,broken=player.car?._v610Visual?.broken;
+ read(){const d=player._v610Damage,structural=damageState(player);
   const values=[Math.max(player.dmgL||0,player.dmgR||0),Math.max(...(d?.rear||[0,0])),Math.max(...(d?.floor||[0,0])),d?.pod[0]||0,d?.pod[1]||0,...(d?.wheel||[0,0,0,0])];
   const nextIndex=pitOverlay.classList.contains('active')?pitNextComp:window.__v66NextTyre;
-  return {comp:TYRE[player.comp],next:Number.isInteger(nextIndex)?TYRE[nextIndex]:null,nextIndex,temps:tireTemp4,wear:tireWear4,pressure:d?.pressure||[1,1,1,1],damage:PARTS.map(([id],i)=>({id,value:values[i],lost:i===0?!!broken?.has('Front_Aero_Group'):i===1?!!broken?.has('Rear_Aero_Group'):false})),pit:wheelSt.box,ers:player.ers,boost:player.boost,drs:player.drs,drsReady:player.drsZone&&player.drsElig,engine:ENGINE_MAP[engineMap-1]?.label||'—',brakeTemp,brakeBias,rain:weather.rain,water:weather.water,forecast:weather.forecast()};},
+  return {comp:TYRE[player.comp],next:Number.isInteger(nextIndex)?TYRE[nextIndex]:null,nextIndex,temps:tireTemp4,wear:tireWear4,pressure:d?.pressure||[1,1,1,1],damage:PARTS.map(([id],i)=>({id,value:values[i],lost:i===0?structural.frontLost:i===1?structural.rearLost:false})),pit:wheelSt.box,ers:player.ers,boost:player.boost,drs:player.drs,drsReady:player.drsZone&&player.drsElig,engine:ENGINE_MAP[engineMap-1]?.label||'—',brakeTemp,brakeBias,rain:weather.rain,water:weather.water,forecast:weather.forecast()};},
  choose(i){if(state!==ST.PLAYING||!TYRE[i])return;if(pitOverlay.classList.contains('active'))selectPitCompound(i);else window.__v66NextTyre=i;},
  box(){if(state!==ST.PLAYING)return;wheelSt.box=!wheelSt.box;if(!wheelSt.box){window.__v66NextTyre=null;const q=window.__apxPitSession;if(q&&!q.parked)q.endRequested=false;}radio(wheelSt.box?'Box solicitado. Pare na marca da sua equipe.':'Pedido de box cancelado.');},
  closeOther(){document.getElementById('v66PitCommands')?.classList.remove('open');}
 });
 const resetRaceBeforeMfd=resetRace;resetRace=function(...args){mfd.setOpen(false);window.__v66NextTyre=null;wheelSt.box=false;return resetRaceBeforeMfd(...args);};
-window.__APEX_RUSH_VERSION__='V11.7 Rear View Alpha';
+window.__APEX_RUSH_VERSION__='V12.0 Stability Alpha';
 resetRace();showUI();window.__apxModuleComplete=true;last=performance.now();requestAnimationFrame(frame);
 /*<END>*/

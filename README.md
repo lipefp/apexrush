@@ -1,3 +1,31 @@
+# Apex Rush V12.0 — Stability Alpha
+
+Entrega consolidada a partir da V11.7. Contém todas as etapas anteriores, não é atualizador incremental.
+
+## Windows — executar
+
+1. Extraia o ZIP completo. Abra a pasta `Apex_Rush_V12_0_Stability_Alpha`.
+2. Execute `start-windows.bat`. Escolha 1 para instalar dependências e iniciar Vite (recomendado) ou 2 para iniciar o servidor CDN sem instalar dependências npm (internet necessária). Node.js deve estar instalado.
+3. Vite: http://localhost:5173 (ou endereço mostrado no terminal). CDN: http://localhost:4173.
+
+Alternativa no PowerShell, dentro da pasta com package.json: `npm.cmd install` e `npm.cmd run dev`; ou `npm.cmd run cdn`. Não abra index.html diretamente. Ctrl+C para desligar o servidor.
+
+## V12.0 — mudanças
+
+- Colisões: módulo `src/physics/structural-damage.js`. Impactos centralizados afetam ambos os lados; impactos laterais usam o eixo de contato quando conhecido, sem atribuir automaticamente toda batida lateral ao eixo dianteiro. Limiares de desprendimento existentes continuam sendo 60%/70% (asas dianteira/traseira); parâmetros de jogo, não dados de ensaio real. DRS desabilitado mecanicamente após a perda da asa traseira. Alerta de falha crítica de suspensão independente de danos anteriores em outras regiões. MFD e F10 consultam o estado mecânico, não a ordem de renderização.
+- Reparo: restauração explícita de visibilidade/transformações das peças, pneus e suspensão; cabos temporários removidos e seus materiais/geometrias liberados. `src/render/resource-lifecycle.js` registra recursos exclusivamente pertencentes a um modelo; materiais de pintura próprios reutilizados, descarte no rebind e limpeza de clones de serviço/detritos antes de liberar recursos. Os recursos do GLB compartilhado não são descartados indiscriminadamente. Ainda não é um gerenciamento completo da cena; troca de circuito continua via reload e o game.js permanece parcialmente monolítico.
+- Renderização: permite LOD distante para danos superficiais abaixo de 25%, mantém modelo completo para danos estruturais. Nenhum novo loop, nenhuma redução dinâmica de resolução. Aba oculta não executa trabalho de renderização. Retrovisores mantêm modos Auto/desligado/ligado.
+- F10: `structuralDamage`, `resourceLifecycle`, `webgl.renderer` (se o navegador permitir), `benchmark.current.worstFrames` (até 12 piores frames com câmera/setor/perfil/tier/sombras/retrovisores). O benchmark associa o intervalo observado ao trabalho do frame anterior, evitando atribuir o custo à câmera recém-selecionada. Contadores de recursos próprios não representam toda a VRAM. Números de grip saudáveis, FOV, controles, resolução e 59 arquivos de assets preservados. A distribuição do dano em colisões foi recalibrada.
+- Windows: launcher com escolha Vite/CDN e erro claro de dependências.
+
+## Validação e limites
+
+20 scripts `npm test` aprovados, incluindo extração e execução das funções reais de dano, 1000 casos isolados de impacto, 20 ciclos de reparo e limpeza em mock, histórico de benchmark, testes dos assets anteriores. Testes não são gameplay real. Build Vite e renderização WebGL não homologados neste ambiente. Sem medições de FPS V12.0, sem confirmação de estabilidade de VRAM após 20 reinícios reais. Piloto rigado, IK das mãos, memória integral e refatoração completa do motor ainda pendentes. Licenças de modelos/FBX conforme documentação anterior devem ser verificadas antes de publicar. Technical Alpha, não beta final.
+
+Teste sugerido no Ryzen 5600GT integrado: Red Bull Ring, seco, Auto FPS, retrovisores Auto ou Desligados. Faça uma sessão de 60 s por câmera em condições comparáveis, exporte F10. Teste perda de asa, bloqueio DRS, reparo no box e reinícios. Não apague instalação anterior até confirmar a nova.
+
+---
+
 # V11.7 — Rear View Alpha
 
 Atualização sobre a V11.6: retrovisores funcionais nas duas superfícies reais do F26, com câmeras independentes apontadas para trás e ligeiramente para fora. Não há painel adicional na HUD. Aproximação de câmera, não reflexão óptica planar exata; a própria carroceria do jogador não é desenhada no passe auxiliar.
