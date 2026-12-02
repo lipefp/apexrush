@@ -1,3 +1,104 @@
+# Apex Rush V12.2 — Driver Dynamics Alpha
+
+## Linux (Node.js LTS e npm instalados)
+
+Extraia o ZIP completo e abra a pasta `Apex_Rush_V12_2_Driver_Dynamics_Alpha` no terminal. Execute `bash start-linux.sh` (CDN, internet necessária), abra http://localhost:4173. Alternativa: `bash start-linux.sh dev` instala as dependências se faltarem e inicia Vite, normalmente em http://localhost:5173. `npm run cdn` e `npm run dev` continuam disponíveis. Ctrl+C encerra o servidor. No Windows, use `start-windows.bat`.
+
+## Mudanças de dirigibilidade
+
+- Retirada do multiplicador de direção redundante de até 22% em alta velocidade; a curva progressiva, a rampa do teclado e o limite de guinada pelo grip/velocidade permanecem. A assistência usa a inversa da curva efetiva. A entrada com freio não pode ultrapassar o limite de guinada calculado.
+- A aceleração lateral/longitudinal é estimada pela mudança da velocidade no solver a 120 Hz, antes de colisões e limitadores de box, com suavização de 100 ms. O medidor G lê essa estimativa, e desgaste e aquecimento diferenciam os pneus externos e internos de acordo com a aceleração, não com a atualização visual.
+- Limite de frenagem considera a diferença térmica e de desgaste dos dois eixos, além do balanço e do limite combinado já existentes. Não aumentamos o grip base, nem modificamos compostos, multiplicadores de chuva, pressão, danos, IA ou as curvas globais de desgaste. Calibração simcade, não um modelo de suspensão ou pneus de engenharia validado com dados reais.
+- F10: `drivingDynamics` informa acelerações filtradas/brutas (G), direção, guinada (rad/s) e frenagem solicitada/aplicada (m/s², antes dos demais efeitos longitudinais). O desempenho gráfico da V12.1, FOV, volante, controles, resolução e assets continuam intactos.
+
+## Validação
+
+22 scripts automatizados aprovados. Curva de direção/inversa, limite de guinada, equilíbrio de frenagem, lado externo, e invariância de carga/desgaste no teste isolado a 30–240 Hz. Não são testes completos de condução nem de tempo de volta. A sensação de pilotagem e o desempenho precisam ser comparados em gameplay; o build Vite e o WebGL não foram homologados.
+
+---
+
+# Apex Rush V12.1 — Frame Pacing Alpha
+
+ZIP completo. Extraia a pasta e execute `start-windows.bat` (1 = Vite local, 2 = CDN). Ou use `npm.cmd install` e `npm.cmd run dev` no PowerShell dentro da pasta com package.json. CDN: `npm.cmd run cdn`, http://localhost:4173.
+
+## Mudanças
+
+- Dois canvases decorativos de tela inteira (linhas de velocidade, gotas, vinhetas de carga) são ocultados no modo leve, GPU integrada e Auto a partir do tier 1. Quando ativos, atualizam até ~30 Hz e ficam ocultos quando não há efeito. Chuva 3D, bandeiras, telemetria, aderência e clima continuam funcionando. Perfis A/B não desativam efeitos por tier, para não misturar as variáveis testadas.
+- Linha de referência renderiza apenas cerca de 320 m adiante, com fade nos últimos 35 m e costura circular. O perfil ideal de velocidade, curvas, IA e assistência permanecem intactos. O minimapa evita leituras de layout em todos os frames e respeita a configuração global de visibilidade.
+- Medidor G atualizado até 10 Hz, altitude até 5 Hz, painel dinâmico até 10 Hz; não desenham quando desativados. O G usa o tempo simulado. Perfil de altitude usa o campo de altura do circuito e fundo pré-renderizado. Painel de cockpit legado, permanentemente oculto, deixou de ser atualizado.
+- Auto FPS não aloca targets de bloom quando não os usa; libera targets ao sair da qualidade alta. Resolução, FOV, física, IA, volante, retrovisores, controles e assets preservados.
+- F10: `visualBudget` mostra efeitos ativos, triângulos da linha e contadores de atualização, `postTargetsAllocated`; `worstFrames` inclui custo CPU por etapa e efeitos ativos do frame correspondente. Amostra recente registra picos reais acima de 250 ms sem truncar.
+
+## Validação
+
+21 scripts automatizados; cadência e costura testadas isoladamente, sem homologação de gameplay. Ganhos reais de FPS, aparência do traçado e build Vite dependem de validação em navegador com WebGL. Não é beta final. Recomenda-se comparar V12.0 e V12.1 no mesmo hardware, circuito, câmera e perfil. Não alteramos a calibração de grip sem um benchmark comparável.
+
+---
+
+# Apex Rush V12.0 — Stability Alpha
+
+Entrega consolidada a partir da V11.7. Contém todas as etapas anteriores, não é atualizador incremental.
+
+## Windows — executar
+
+1. Extraia o ZIP completo. Abra a pasta `Apex_Rush_V12_0_Stability_Alpha`.
+2. Execute `start-windows.bat`. Escolha 1 para instalar dependências e iniciar Vite (recomendado) ou 2 para iniciar o servidor CDN sem instalar dependências npm (internet necessária). Node.js deve estar instalado.
+3. Vite: http://localhost:5173 (ou endereço mostrado no terminal). CDN: http://localhost:4173.
+
+Alternativa no PowerShell, dentro da pasta com package.json: `npm.cmd install` e `npm.cmd run dev`; ou `npm.cmd run cdn`. Não abra index.html diretamente. Ctrl+C para desligar o servidor.
+
+## V12.0 — mudanças
+
+- Colisões: módulo `src/physics/structural-damage.js`. Impactos centralizados afetam ambos os lados; impactos laterais usam o eixo de contato quando conhecido, sem atribuir automaticamente toda batida lateral ao eixo dianteiro. Limiares de desprendimento existentes continuam sendo 60%/70% (asas dianteira/traseira); parâmetros de jogo, não dados de ensaio real. DRS desabilitado mecanicamente após a perda da asa traseira. Alerta de falha crítica de suspensão independente de danos anteriores em outras regiões. MFD e F10 consultam o estado mecânico, não a ordem de renderização.
+- Reparo: restauração explícita de visibilidade/transformações das peças, pneus e suspensão; cabos temporários removidos e seus materiais/geometrias liberados. `src/render/resource-lifecycle.js` registra recursos exclusivamente pertencentes a um modelo; materiais de pintura próprios reutilizados, descarte no rebind e limpeza de clones de serviço/detritos antes de liberar recursos. Os recursos do GLB compartilhado não são descartados indiscriminadamente. Ainda não é um gerenciamento completo da cena; troca de circuito continua via reload e o game.js permanece parcialmente monolítico.
+- Renderização: permite LOD distante para danos superficiais abaixo de 25%, mantém modelo completo para danos estruturais. Nenhum novo loop, nenhuma redução dinâmica de resolução. Aba oculta não executa trabalho de renderização. Retrovisores mantêm modos Auto/desligado/ligado.
+- F10: `structuralDamage`, `resourceLifecycle`, `webgl.renderer` (se o navegador permitir), `benchmark.current.worstFrames` (até 12 piores frames com câmera/setor/perfil/tier/sombras/retrovisores). O benchmark associa o intervalo observado ao trabalho do frame anterior, evitando atribuir o custo à câmera recém-selecionada. Contadores de recursos próprios não representam toda a VRAM. Números de grip saudáveis, FOV, controles, resolução e 59 arquivos de assets preservados. A distribuição do dano em colisões foi recalibrada.
+- Windows: launcher com escolha Vite/CDN e erro claro de dependências.
+
+## Validação e limites
+
+20 scripts `npm test` aprovados, incluindo extração e execução das funções reais de dano, 1000 casos isolados de impacto, 20 ciclos de reparo e limpeza em mock, histórico de benchmark, testes dos assets anteriores. Testes não são gameplay real. Build Vite e renderização WebGL não homologados neste ambiente. Sem medições de FPS V12.0, sem confirmação de estabilidade de VRAM após 20 reinícios reais. Piloto rigado, IK das mãos, memória integral e refatoração completa do motor ainda pendentes. Licenças de modelos/FBX conforme documentação anterior devem ser verificadas antes de publicar. Technical Alpha, não beta final.
+
+Teste sugerido no Ryzen 5600GT integrado: Red Bull Ring, seco, Auto FPS, retrovisores Auto ou Desligados. Faça uma sessão de 60 s por câmera em condições comparáveis, exporte F10. Teste perda de asa, bloqueio DRS, reparo no box e reinícios. Não apague instalação anterior até confirmar a nova.
+
+---
+
+# V11.7 — Rear View Alpha
+
+Atualização sobre a V11.6: retrovisores funcionais nas duas superfícies reais do F26, com câmeras independentes apontadas para trás e ligeiramente para fora. Não há painel adicional na HUD. Aproximação de câmera, não reflexão óptica planar exata; a própria carroceria do jogador não é desenhada no passe auxiliar.
+
+- F10 → RETROVISORES F26: AUTO, DESLIGADOS, LIGADOS. Preferência local persistente. Auto desliga em Intel UHD/HD detectada ou perfil integrado, nos testes A/B, com tier >= 2 ou sem folga de frame time. Exige 2 s de estabilidade para ligar, e aguarda 10 s após exceder o orçamento enquanto ativo. O perfil manual ligado limita a atualização a 2 Hz por espelho no orçamento reduzido ou 4 Hz por espelho no normal. Não use o modo manual em benchmarks de base sem registrar a escolha.
+- Dois targets de 192×64, sem mipmaps e sem MSAA adicional, alocados sob demanda; máximo um passe adicional por frame e oito passes por segundo, alternando os lados. Limite de visibilidade de 160 m. Sombras reutilizadas, sem atualização adicional; carro do jogador temporariamente oculto para evitar feedback da textura e renderizar a cena atrás. Visibilidade, render target e estado de sombras restaurados em finally; a falha desativa os retrovisores, registra erro e mantém o jogo.
+- Só roda em cockpit, durante sessão iniciada, fora da câmera de pit, sem pausa ou aba oculta. Modelos sem as duas superfícies nomeadas usam aparência original. Materiais e geometrias do GLB são restaurados ao desligar e recursos próprios liberados ao substituir o modelo. Nenhum novo asset, timer ou loop RAF. A resolução principal, física, FOV, volante e controles permanecem iguais à V11.6.
+- F10 → rearMirrors: estado, modo, motivo, superfícies, alocações, quantidade de passes, chamadas e triângulos no último passe, tempo de envio na CPU (não tempo GPU). Contadores globais de renderização incluem os passes extras. Trocar modo reinicia medições e descarta os primeiros 3 s. O histórico do benchmark deve ser exportado separadamente para cada modo.
+- Validação: npm test (18 scripts), UV projetada sobre os vértices reais do GLB, orçamento e restauração/descarte em renderizador mock, 20 alternâncias. Projeção nominal das superfícies dentro do FOV de 58°, sem teste de oclusão na cena real. Sem build Vite ou gameplay WebGL confirmado (DNS/CDN indisponível no ambiente). Não há medições de FPS desta atualização. Retrovisores podem ter atraso perceptível, especialmente no modo de orçamento reduzido. Piloto rigado, ciclo de vida integral e danos adicionais continuam pendentes.
+
+## Executar
+
+Na pasta extraída que contém package.json: `npm run cdn` (http://localhost:4173) ou `npm install && npm run dev`. No Windows, `start-windows.bat`.
+
+Para testar no NUC: Red Bull Ring, seco, cockpit, perfil GPU INTEGRADA. Primeiro compare com retrovisores DESLIGADOS; depois LIGADOS no mesmo trecho (60 s cada). Envie os relatórios F10. Auto é a recomendação para jogar.
+
+---
+
+# V11.6 — Render Performance Alpha
+
+Atualização sobre a V11.5.2 para o NUC com Intel UHD 630. Execute `npm run cdn` ou `npm install && npm run dev` na pasta que contém `package.json`. Windows: `start-windows.bat`.
+
+- Volante: 332.248 → 211.359 triângulos; GLB 8.864.692 → 5.639.088 bytes. Quatro malhas simplificadas offline; dois vértices corrompidos reparados no binário. Texturas, materiais, transforms, malhas dos botões e do LCD preservados. `docs/wheel-optimization.json` detalha o deslocamento máximo de vértices; simplificação não equivale a equivalência visual perfeita. A V11.5.2 contém o original anterior para comparação.
+- Tela digital: 768×461 pixels físicos, mantendo o espaço lógico de 1024×614 e o hit-test. 8 Hz de atualização no perfil integrado em cockpit, 5 Hz na T-Cam; sem mipmaps. Painel legado oculto e segunda atualização de LEDs removidos.
+- Auto reconhece Intel UHD/HD antigas quando a identificação WebGL está disponível. Sem sombras e mapas de normal/rugosidade do asfalto desde o início; perfil GPU INTEGRADA disponível manualmente no F10. Referência restaura sombras/mapas. Resolução do framebuffer não é adaptada.
+- Dois conectores posteriores do volante são ocultados somente na visão frontal do cockpit no perfil integrado, restaurados nas demais vistas. LOD com entrada a 55 m no perfil integrado; material distante sem normal map e clearcoat. Redução geométrica mais forte quando Intel UHD/HD detectada na inicialização.
+- Pré-compilação adicional no menu após montagem dos modelos, se KHR_parallel_shader_compile estiver disponível. Não bloqueia a entrada em corrida; não cobre todas as variantes futuras de shader.
+- F10: `cockpitBudget` informa detecção, status de shaders, uploads de LCD, triângulos do modelo e conectores ocultos.
+
+### Validação
+`npm test` aprovado (17 scripts). Inspeção de GLB e comparação com V11.5.2: 57 arquivos de assets anteriores não alterados, um GLB substituído, manifesto atualizado; nenhuma alteração no solver, no FOV ou nos controles. Testes de perfil e compilação usam mocks. Não houve benchmark de gameplay, inspeção visual do volante simplificado nem teste de GPU real neste ambiente.
+
+Teste no NUC: Red Bull Ring, seco, mesmo trecho e mesma resolução, 60 s por câmera com o perfil GPU INTEGRADA. F10 → copiar. Compare P95/P99, GPU, picos e `byCamera`. Primeiro teste o cockpit com direção neutra e esterçamento completo, e verifique a legibilidade e a ausência da linha.
+
+---
+
 # Apex Rush V11.5.1 — Performance Diagnostic Alpha
 
 Base V11.5, sem alteração na física, controles, modelos, assets ou resolução. Resposta ao benchmark da V11.1 no Red Bull Ring (GPU integrada).

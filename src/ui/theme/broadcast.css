@@ -24,3 +24,6 @@ body.racing #v66PitCommands, body.racing #v67RadioAnswer { border-radius:0!impor
 #apx .v6btn.primary:hover { background:#ff9a5c!important; }
 #apx .v6btn, #apx .v6teamselect button { border-radius:0!important; }
 @media(max-width:760px){body.racing #tower{max-width:145px!important;width:145px!important;}body.racing #tower .n{font-size:10px!important;}body.racing #tower .g{min-width:32px!important;font-size:9px!important;}body.racing #hud .lbl{font-size:7px!important;}}
+
+/* V11.6: legacy cockpit panels must not trigger background sampling per frame. */
+body.racing #hud .cell, body.racing #tower .row, body.racing #map, body.racing #dashCenter, body.racing #dashERS, body.racing #dashTyre, body.racing #radio, body.racing #gfHud, body.racing #cockpitHud, body.racing #btnPause, body.racing #apxMfd {backdrop-filter:none!important;-webkit-backdrop-filter:none!important;}

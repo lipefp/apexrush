@@ -14,5 +14,5 @@ export const F26_URL = new URL("./assets/models/f26_url.glb", document.baseURI).
 export const PIT_MECHANIC_URL = new URL("./assets/models/pit_mechanic_url.glb", document.baseURI).href;
 export const F1_CAR_URL = new URL("./assets/models/f1_car_url.glb", document.baseURI).href;
 export const DRIVER_URL = new URL("./assets/models/driver_url.glb", document.baseURI).href;
-export const WHEEL_URL = new URL("./assets/models/wheel_url.glb", document.baseURI).href;
+export const WHEEL_URL = new URL("./assets/models/wheel_url.glb?v=11.6", document.baseURI).href;
 export const WHEEL_FALLBACK_URL = new URL("./assets/models/wheel_fallback_url.glb", document.baseURI).href;

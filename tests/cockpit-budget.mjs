@@ -1,0 +1,9 @@
+import assert from 'node:assert/strict';
+import {isLowEndIntegrated,displayInterval,distanceThreshold,prepareShaders} from '../src/render/cockpit-budget.js';
+import {createPerformanceProfile} from '../src/render/performance-profile.js';
+const gl=name=>({getExtension:()=>({UNMASKED_RENDERER_WEBGL:1}),getParameter:()=>name});
+assert(isLowEndIntegrated(gl('Mesa Intel(R) UHD Graphics 630 (CFL GT2)')));assert(!isLowEndIntegrated(gl('AMD Radeon Vega 7')));assert(!isLowEndIntegrated(gl('Intel Arc A770')));assert(!isLowEndIntegrated({getExtension:()=>null}));
+const p=createPerformanceProfile({integrated:true}),normal={},rough={},m={normalMap:normal,roughnessMap:rough};assert.equal(p.settings(true,0).shadows,false);assert.equal(p.settings(true,0).roadDetail,false);p.applyRoad([m],true);assert.equal(m.normalMap,null);p.resetQuality(false);p.applyRoad([m],false);assert.equal(m.normalMap,normal);assert.equal(p.settings(false,0).shadows,true);p.select('integrated');p.applyRoad([m],false);assert.equal(m.normalMap,null);assert.equal(p.settings(false,0).integrated,true);p.select('base');p.applyRoad([m]);assert.equal(m.normalMap,normal);assert.equal(p.settings(true,3).shadows,true);
+assert.equal(distanceThreshold(true,0,true),55);assert.equal(distanceThreshold(true,0,false),125);assert.equal(displayInterval(2,true),125);assert.equal(displayInterval(1,false),200);
+const wheel={visible:false},report={};const renderer={getContext:()=>({getExtension:()=>({})}),compileAsync(){assert(wheel.visible);return Promise.resolve();}};const work=prepareShaders(renderer,{}, {},wheel,report);assert(!wheel.visible);assert(await work);assert.equal(report.status,'ready');assert.equal(await prepareShaders({}, {},{},wheel,report),false);assert.equal(report.status,'unsupported');
+console.log('OK: perfil integrado reversível, orçamento do LCD/LOD e pré-compilação assíncrona com restauração de visibilidade (mock).');

@@ -1,0 +1,183 @@
+{
+  "sourceTriangles": 332248,
+  "triangles": 211359,
+  "repairedVertices": 2,
+  "meshes": [
+    {
+      "name": "Plane_maincase_0",
+      "before": 100416,
+      "after": 50837,
+      "maxVertexShiftMm": 2.69
+    },
+    {
+      "name": "Plane.001_handle_0",
+      "before": 6848,
+      "after": 6848,
+      "maxVertexShiftMm": 0
+    },
+    {
+      "name": "Plane.003_handle2_0",
+      "before": 4992,
+      "after": 4992,
+      "maxVertexShiftMm": 0
+    },
+    {
+      "name": "Plane.002_handle2_0",
+      "before": 22512,
+      "after": 22512,
+      "maxVertexShiftMm": 0
+    },
+    {
+      "name": "Plane.005_toggle_0",
+      "before": 504,
+      "after": 504,
+      "maxVertexShiftMm": 0
+    },
+    {
+      "name": "Plane.005_toggle2_0",
+      "before": 696,
+      "after": 696,
+      "maxVertexShiftMm": 0
+    },
+    {
+      "name": "Circle_rotary_sticker_0",
+      "before": 7680,
+      "after": 7680,
+      "maxVertexShiftMm": 0
+    },
+    {
+      "name": "Circle.003_led_indicator_top_0",
+      "before": 3360,
+      "after": 3360,
+      "maxVertexShiftMm": 0
+    },
+    {
+      "name": "Plane.006_gray_0",
+      "before": 4976,
+      "after": 4976,
+      "maxVertexShiftMm": 0
+    },
+    {
+      "name": "Plane.007_gray_0",
+      "before": 3968,
+      "after": 3968,
+      "maxVertexShiftMm": 0
+    },
+    {
+      "name": "Circle.004_connector_0",
+      "before": 5888,
+      "after": 5888,
+      "maxVertexShiftMm": 0
+    },
+    {
+      "name": "Circle.004_connector2_0",
+      "before": 17920,
+      "after": 9019,
+      "maxVertexShiftMm": 3.664
+    },
+    {
+      "name": "Plane.008_gray_0",
+      "before": 2416,
+      "after": 2416,
+      "maxVertexShiftMm": 0
+    },
+    {
+      "name": "Plane.009_toggle_back_0",
+      "before": 1008,
+      "after": 1008,
+      "maxVertexShiftMm": 0
+    },
+    {
+      "name": "Plane.009_toggle_back2_0",
+      "before": 1392,
+      "after": 1392,
+      "maxVertexShiftMm": 0
+    },
+    {
+      "name": "Plane.010_screen_frame_0",
+      "before": 16000,
+      "after": 8849,
+      "maxVertexShiftMm": 1.606
+    },
+    {
+      "name": "Plane.011_buttons_0",
+      "before": 15400,
+      "after": 15400,
+      "maxVertexShiftMm": 0
+    },
+    {
+      "name": "Plane.012_toggle_0",
+      "before": 408,
+      "after": 408,
+      "maxVertexShiftMm": 0
+    },
+    {
+      "name": "Plane.012_toggle2_0",
+      "before": 792,
+      "after": 792,
+      "maxVertexShiftMm": 0
+    },
+    {
+      "name": "Circle.005_knob_0",
+      "before": 4864,
+      "after": 4864,
+      "maxVertexShiftMm": 0
+    },
+    {
+      "name": "Circle.005_knob_white_0",
+      "before": 1536,
+      "after": 1536,
+      "maxVertexShiftMm": 0
+    },
+    {
+      "name": "Circle.006_knob_0",
+      "before": 6400,
+      "after": 6400,
+      "maxVertexShiftMm": 0
+    },
+    {
+      "name": "Circle.007_knob_0",
+      "before": 4992,
+      "after": 4992,
+      "maxVertexShiftMm": 0
+    },
+    {
+      "name": "Circle.007_knob_purple_0",
+      "before": 1408,
+      "after": 1408,
+      "maxVertexShiftMm": 0
+    },
+    {
+      "name": "Plane.014_screen_0",
+      "before": 2816,
+      "after": 2816,
+      "maxVertexShiftMm": 0
+    },
+    {
+      "name": "Circle.008_led_indicator_right_0",
+      "before": 672,
+      "after": 672,
+      "maxVertexShiftMm": 0
+    },
+    {
+      "name": "Circle.009_led_indicator_left_0",
+      "before": 672,
+      "after": 672,
+      "maxVertexShiftMm": 0
+    },
+    {
+      "name": "Cylinder.004_rotarywheel_0",
+      "before": 87552,
+      "after": 32294,
+      "maxVertexShiftMm": 3.119
+    },
+    {
+      "name": "Plane.013_glass_0",
+      "before": 4160,
+      "after": 4160,
+      "maxVertexShiftMm": 0
+    }
+  ],
+  "sourceBytes": 8864692,
+  "bytes": 5639088
+}

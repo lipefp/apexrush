@@ -1,6 +1,6 @@
 import {reduceIndexed} from './mesh-reduction.js';
 // Shared immutable distant geometry. Indexed, clustered per mesh/material; close model untouched.
-export async function buildBatchedCar(THREE,root,yieldTask=()=>new Promise(r=>setTimeout(r,0))){
+export async function buildBatchedCar(THREE,root,yieldTask=()=>new Promise(r=>setTimeout(r,0)),cell=.065){
  root.updateMatrixWorld(true);const inverse=root.matrixWorld.clone().invert(),groups=new Map(),meshes=[];
  const skip=/^(AR_.*(?:Wishbone|Damper|TieRod)|cascade_hanger_|flap_pivot_|centerlock_|brake_caliper_|mirror_stay_|cooling_louvres_)/i;
  root.traverseVisible(o=>{if(o.isMesh&&!o.isSkinnedMesh&&o.geometry?.attributes.position&&!skip.test(o.name))meshes.push(o);});
@@ -17,7 +17,7 @@ export async function buildBatchedCar(THREE,root,yieldTask=()=>new Promise(r=>se
    const end=Math.min(run.start+run.count,idx?idx.count:p.count),pp=[],nn=[],tt=[],ii=[],vertexMap=new Map();
    for(let k=run.start;k+2<end;k+=3)for(const j of flip?[0,2,1]:[0,1,2]){const i=idx?idx.getX(k+j):k+j;let local=vertexMap.get(i);if(local===undefined){local=pp.length/3;vertexMap.set(i,local);v.fromBufferAttribute(p,i).applyMatrix4(matrix);pp.push(v.x,v.y,v.z);if(n)nv.fromBufferAttribute(n,i).applyNormalMatrix(normalMatrix);else nv.set(0,1,0);nn.push(nv.x,nv.y,nv.z);tt.push(uv?uv.getX(i):0,uv?uv.getY(i):0);}ii.push(local);}
    sourceTriangles+=ii.length/3;
-   const q=ii.length>=180?reduceIndexed(pp,nn,tt,ii,.065):{p:pp,n:nn,uv:tt,indices:ii};const offset=b.p.length/3;
+   const q=ii.length>=180?reduceIndexed(pp,nn,tt,ii,cell):{p:pp,n:nn,uv:tt,indices:ii};const offset=b.p.length/3;
    for(const x of q.p)b.p.push(x);for(const x of q.n)b.n.push(x);for(const x of q.uv)b.uv.push(x);for(const x of q.indices)b.indices.push(x+offset);
   }
   if(++processed%6===0)await yieldTask();

@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {createVisualCadence,decorativeEffectsAllowed,ribbonWindow,ribbonAhead,ribbonAlpha} from '../src/render/frame-budget.js';
+const gate=createVisualCadence();for(let t=0;t<1000;t++)gate.due('hud',t,100);assert.equal(gate.report().hud,10);assert(!gate.due('hud',1001,100,false));assert(gate.due('hud',1002,100));assert(gate.due('hud',100000,100));assert(!gate.due('hud',100001,100));assert.equal(gate.report().hud,12);gate.reset();assert.deepEqual(gate.report(),{});
+assert(!decorativeEffectsAllowed({integrated:true,diagnostic:false},true,0,1));assert(!decorativeEffectsAllowed({integrated:false,diagnostic:false},true,1,1));assert(decorativeEffectsAllowed({integrated:false,diagnostic:true},true,3,1));assert(!decorativeEffectsAllowed({},false,0,0));assert(decorativeEffectsAllowed({},false,0,1));
+const L=4318.9,M=Math.ceil(L/2);for(const d of [-1,0,2,L-1,L,L*4+.1]){const w=ribbonWindow(d,L,M);assert(w.offset+w.indexCount<=M*12);assert(w.count<=162);assert(ribbonAhead(0,w,M)<=0);assert(ribbonAhead(w.count,w,M)>=320-1e-8);for(let j=0;j<=w.count;j++)assert(Number.isFinite(ribbonAlpha(ribbonAhead(j,w,M))));}assert.equal(ribbonAlpha(0),1);assert.equal(ribbonAlpha(320),0);assert.equal(ribbonAlpha(400),0);assert.equal(ribbonWindow(50,100,50).count,50);
+console.log('OK: cadência sem rajadas, efeitos decorativos adaptativos, janela de traçado com costura circular e fade. Testes isolados.');
+import fs from 'node:fs';
+const game=fs.readFileSync(new URL('../src/game.js',import.meta.url),'utf8');
+const body=game.slice(game.indexOf('function updateRacingLine() {'),game.indexOf('let _rlT = 0;'));
+const fake={M,STEP:L/M,mesh:{visible:false,geometry:{setDrawRange(offset,count){this.offset=offset;this.count=count;}}},cAttr:{array:new Float32Array(M*8),needsUpdate:false},vaAt:()=>60};
+const vb={},player={vx:30,vz:0,dist:L-1};const invoke=new Function('RL','visualBudget','player','L','rlineMode','state','ST','VMAX','ACC','ribbonWindow','ribbonAhead','ribbonAlpha',body+'\nupdateRacingLine();');
+invoke(fake,vb,player,L,2,1,{PLAYING:1,PAUSED:2},100,8,ribbonWindow,ribbonAhead,ribbonAlpha);assert(fake.mesh.visible);assert(fake.cAttr.needsUpdate);assert(fake.mesh.geometry.count< M*6);assert.equal(vb.racingLineTriangles,fake.mesh.geometry.count/3);assert(fake.cAttr.array[3]>0);assert(fake.cAttr.array[(M-1)*8+3]>0);assert(fake.cAttr.array[Math.floor(M/2)*8+3]===0);
+invoke(fake,vb,player,L,0,1,{PLAYING:1,PAUSED:2},100,8,ribbonWindow,ribbonAhead,ribbonAlpha);assert(!fake.mesh.visible);assert.equal(vb.racingLineTriangles,0);
+console.log('OK: função real da linha de referência, passagem pela largada, cor e modo desativado (mock).');
