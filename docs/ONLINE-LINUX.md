@@ -1,4 +1,4 @@
-# V12.7 — servidor de salas (Linux)
+# V12.8 — servidor de salas (Linux)
 
 ## O que mudou
 
@@ -25,7 +25,7 @@ Teste no servidor:
 curl http://127.0.0.1:4173/healthz
 ```
 
-Resposta esperada com `status: ok`, versão `12.7` e contagem de salas.
+Resposta esperada com `status: ok`, versão `12.8` e contagem de salas.
 
 Para teste temporário na rede local, exponha a porta no host e permita apenas a rede confiável no firewall:
 

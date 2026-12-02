@@ -5,15 +5,15 @@ anterior ao que está verificado em `docs/CHANGELOG.md`.
 
 **Importante sobre a numeração:** o último commit registrado no GitHub antes
 desta atualização foi a **V40 — Individual Tyre Wear**. Durante o
-desenvolvimento a numeração foi reorganizada, e a versão atual **V12.7 —
-Online Rooms Alpha** é posterior à V40, não uma regressão. A mudança de
+desenvolvimento a numeração foi reorganizada, e a versão atual **V12.8 —
+Setup Foundation Alpha** é posterior à V40, não uma regressão. A mudança de
 esquema de versionamento reflete uma nova etapa do projeto (migração para
 Vite/ES Modules, assets externos, física em passo fixo), não uma perda de
 trabalho.
 
 ## O que é verificado vs. relatado
 
-- `docs/CHANGELOG.md` (V10.1 → V12.7): texto técnico original presente nos
+- `docs/CHANGELOG.md` (V10.1 → V12.8): texto técnico original presente nos
   READMEs de cada snapshot entregue, verbatim. Cada entrada já documenta o
   que mudou, o que foi testado e o que ficou pendente.
 - Este arquivo, para a fase V5.5 → V6.12 e V7.0 → V9.x: relato do autor
@@ -62,8 +62,9 @@ pulados, não perdidos.
 A partir da V11.1 o conteúdo técnico de cada versão está verificado e
 documentado em `docs/CHANGELOG.md` (extraído dos READMEs reais de cada
 entrega): materiais PBR, iluminação HDRI, animações Mixamo, volante,
-retrovisores, danos estruturais, IA competitiva, ciclo de vida de sessão e,
-na V12.7, o multiplayer por salas.
+retrovisores, danos estruturais, IA competitiva, ciclo de vida de sessão,
+na V12.7 o multiplayer por salas e, na V12.8, o setup do carro (asas por
+eixo, pressão máxima de freio, freio-motor).
 
 ## Evolução em números (relato do autor, não medição controlada)
 
@@ -78,25 +79,34 @@ na V12.7, o multiplayer por salas.
 
 ## Estado atual
 
-**Versão:** V12.7 — Online Rooms Alpha (publicada em 02/12/2026).
+**Versão:** V12.8 — Setup Foundation Alpha (02/12/2026). Produção segue na
+V12.7 até esta entrega ser homologada.
 **Multiplayer:** salas privadas, convite por link, 1×1, largada
 sincronizada, hospedado em `apexrush.duckdns.org` (Oracle Cloud + Caddy).
-**Pendente:** colisão entre jogadores online, classificação centralizada no
-servidor, reconexão automática, sincronização completa de danos, anticheat,
-estabilização de desempenho.
+Protocolo bumped para 12.8 — clientes na V12.7 precisam recarregar.
+**Setup:** asas por eixo (aero independente), pressão dos pneus, balanço e
+pressão máxima de freio, freio-motor — seis parâmetros validados em
+`src/physics/setup-engine.js`.
+**Pendente:** validação autoritativa do setup no servidor, colisão entre
+jogadores online, classificação centralizada no servidor, reconexão
+automática, sincronização completa de danos, anticheat, diferencial,
+suspensão dinâmica, pressões individuais por pneu.
 
 ## Roadmap
 
+Ver `docs/SPRINT-2026-12-02-a-09.md` para o planejamento diário até
+09/12/2026 (candidato a V13.0).
+
 | Versão | Objetivo | Status |
 |---|---|---|
-| V12.7 | Multiplayer por salas | Publicado e testado |
-| V12.7.1 | Hotfixes multiplayer e deploy | Pendente |
-| V12.8 | Colisões online, classificação, latência e reconexão | Pendente |
-| V12.9 | Polimento visual, desempenho e estabilidade | Pendente |
-| V13.0 | Primeira Beta | Planejado |
-| V13.1 | Multiplayer para mais jogadores | Planejado |
-| V13.2 | Ranking e estatísticas online | Planejado |
-| V14.0 | Evolução competitiva | Planejado |
+| V12.8 | Setup foundation (asas por eixo, freio, freio-motor) | Publicado e testado |
+| V12.9 | Transmission — diferencial em aceleração/desaceleração | Planejado |
+| V12.10 | Suspension — molas, barras, altura, zebras e contato | Planejado |
+| V12.11 | Tyre Setup — pressões individuais, temperatura/desgaste | Planejado |
+| V12.12 | Garage — presets, salvar por circuito, exportar/importar | Planejado |
+| V12.13 | Online Stability — regras de setup na sala, reconexão | Planejado |
+| V12.14 | RC — regressão, benchmark NUC, corrida 1×1, rollback | Planejado |
+| V13.0 | Primeira Beta (candidata, condicionada aos critérios de aceite) | Planejado |
 
 ## Sobre os commits no Git
 
@@ -116,3 +126,9 @@ V12.7 foram conferidos contra o manifesto fornecido antes da extração e
 do commit. O patch V11.1→V11.5.1 (`.pyz`) não foi aplicado por exigir o
 checkout exato da V11.1 (que não está disponível aqui) para validar os
 hashes.
+
+A V12.8 é a primeira entrega commitada em granularidade por funcionalidade
+em vez de snapshot único: o diff real entre V12.7 e V12.8 foi dividido nos
+5 commits sugeridos pelo próprio autor (`feat(physics)`, `feat(garage)`,
+`feat(diagnostics)`, `test(setup)`, `docs`), cada um aplicando apenas os
+trechos reais correspondentes — sem invenção de conteúdo entre commits.

@@ -4,7 +4,7 @@ Histórico técnico verificado, extraído do conteúdo real do README e dos
 registros de cada versão (sem reconstrução ou invenção). Ordem cronológica,
 da mais antiga para a mais recente.
 
-> Cobre V10.1 até V12.7. Versões anteriores (fase V5.x–V9.x) não têm
+> Cobre V10.1 até V12.8. Versões anteriores (fase V5.x–V9.x) não têm
 > snapshot disponível neste repositório para verificação linha a linha —
 > ver `docs/VERSION_HISTORY.md` para o relato do autor sobre essa fase.
 
@@ -147,6 +147,25 @@ O servidor de multiplayer existente não faz parte deste pacote. O Dockerfile n�
 - Sincronização autoritativa de multiplayer, validação de replay e ranking, testes de colisões e de 60 FPS em hardware real.
 
 Não considerar uma versão pública final sem testar essas áreas. O código legado permanece por compatibilidade; não foi substituído integralmente.
+
+---
+
+# Apex Rush V12.8 — Setup Foundation Alpha
+
+## Setup do carro
+- Base: V12.7 Online Rooms Alpha. A produção continua em V12.7 até homologação desta entrega.
+- `src/physics/setup-engine.js`: esquema de seis parâmetros, defaults e validação de valores; funções puras.
+- Asa dianteira/traseira passam a influenciar separadamente os limites de aderência de cada eixo. O delta de carga cresce com v², limitado a 1,5 vezes o delta de referência a 60 m/s — calibração simcade relativa, não simulação de aerodinâmica medida; o modelo base G0 + G1·v continua intacto.
+- Mantido o modelo anterior de arrasto/velocidade máxima, pressão única dos pneus e desgaste.
+- Pressão máxima de freio (70–100%, padrão 100%) limita a força solicitada ao freio; aderência e ABS continuam limitando a força efetiva. Freio-motor (1–10, padrão 5) multiplica a retenção de motor existente, não a parcela de arrasto.
+- Garagem, `localStorage` e relatório F10 atualizados para os dois novos parâmetros. Saves antigos recebem defaults.
+- Protocolo e servidor em 12.8: clientes na V12.7 precisam recarregar após a implantação; não misturar versões na mesma sala.
+- Pendente nesta build: validação autoritativa do setup no servidor, colisões entre jogadores online, diferencial, suspensão dinâmica, pressões individuais por pneu.
+
+## Testes
+- `npm test`: 28 scripts aprovados, incluindo neutralidade dos fatores de setup, limites do schema, 3025 combinações de asas/velocidades, efeito separado por eixo e pressão de freio/freio-motor (`tests/setup-engine.mjs`).
+- `python3 tests/online-server.py`: HTTP/WebSocket, duas salas isoladas, largada, snapshots e finalização aprovados.
+- Pendente: gameplay WebGL, build Vite, avaliação de balanceamento e desempenho real, corrida multiplayer completa nesta versão.
 
 ---
 
