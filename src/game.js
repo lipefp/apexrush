@@ -7822,7 +7822,7 @@ const CAR_N = { f26: 'F1 2026', f1: 'F1 clássico', apex: 'Apex Rush', mclaren: 
 function cfgSave() {
   try {
     localStorage.setItem('apex_cfg', JSON.stringify({ team: selectedTeam, comp: tyreIdx, cam: camMode, diff: diffIdx, q: (perfAuto ? 2 : quality), wx: wet ? 1 : 0,
-      car: CAR_MODEL, v: 2, fw: SETUP.fw, rw: SETUP.rw, tp: SETUP.tp, bb: brakeBias, abs: wheelSt.abs, tc: wheelSt.tc, mute: audio.muted }));
+      car: CAR_MODEL, v: 2, fw: SETUP.fw, rw: SETUP.rw, tp: SETUP.tp, bp: SETUP.bp, eb: SETUP.eb, bb: brakeBias, abs: wheelSt.abs, tc: wheelSt.tc, mute: audio.muted }));
   } catch (e) {}
 }
 function cfgLoad() {
@@ -7835,8 +7835,8 @@ function cfgLoad() {
   if (c.q != null) setQuality(c.q);
   if (c.wx) applyWeather(true);
   CAR_MODEL='f26'; // V6.7: only the modular model, independent of old saves   // configs antigas não forçam o carro velho
-  ['fw', 'rw', 'tp'].forEach(k => { if (c[k] != null) SETUP[k] = c[k]; });
-  if (c.bb != null) brakeBias = c.bb;
+  ['fw', 'rw', 'tp', 'bp', 'eb'].forEach(k => { SETUP[k] = setupValue(k,c[k]); });
+  brakeBias = setupValue('bb',c.bb);
   if (c.abs != null) wheelSt.abs = c.abs;
   if (c.tc != null) wheelSt.tc = c.tc;
   if (c.mute && !audio.muted) audio.toggleMute();
@@ -7917,7 +7917,7 @@ const mbtn = (act, label, acc) => `<button class="mbtn${acc ? ' acc' : ''}" data
 const seg = (key, opts, cur) => `<div class="seg">${opts.map((o, i) => `<button data-seg="${key}" data-v="${i}" class="${i === cur ? 'on' : ''}">${o}</button>`).join('')}</div>`;
 const bar = pct => `<div class="apb"><i style="width:${clamp(pct, 0, 100).toFixed(0)}%"></i></div>`;
 
-function garageSetupState(){return {...SETUP,bb:brakeBias,grip:setupGrip(),top:setupTop(),wear:setupWear(),referenceTop:VMAX*3.6};}
+function garageSetupState(){return {...SETUP,bb:brakeBias,grip:setupGrip(),top:setupTop(),wear:setupWear(),referenceTop:VMAX*3.6,aero216:aeroAtSpeed(SETUP,60)};}
 function apxDerived() {
   const df = 40 + (SETUP.fw + SETUP.rw) * 2.6, top = Math.round(VMAX * setupTop() * 3.6);
   return [['Downforce', df, Math.round(df)], ['Velocidade final', (top - 280) / 60 * 100, top + ' km/h'],
@@ -8221,7 +8221,8 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('input', e => {
   const s = e.target.dataset && e.target.dataset.sl; if (!s) return;
-  const v = +e.target.value;
+  if (!Object.hasOwn(SETUP_SCHEMA,s)) return;
+  const v = setupValue(s,+e.target.value);
   if (s === 'bb') brakeBias = v; else SETUP[s] = v;
   $('apxV_' + s).textContent = v + e.target.dataset.u;
   $('apxDerived').innerHTML = document.querySelector('.ar-engineering') ? setupIndicators(garageSetupState()) : apxDerived();
