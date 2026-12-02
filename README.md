@@ -1,3 +1,24 @@
+# Apex Rush V12.3 — Racecraft Alpha
+
+## Linux
+
+Extraia o ZIP completo, entre em `Apex_Rush_V12_3_Racecraft_Alpha` e execute `bash start-linux.sh` (CDN; Node.js LTS e internet necessários). Acesse http://localhost:4173. Para Vite local, `bash start-linux.sh dev`. Windows: `start-windows.bat`.
+
+## IA competitiva
+
+- Novo módulo `src/ai/racecraft.js`, integrado ao passo fixo de 120 Hz. Uma fotografia de posições, velocidades e estado dos boxes é reutilizada pelos pilotos; a escolha de faixa não é sobrescrita por cada adversário em sequência.
+- Ultrapassagem comprometida com uma faixa até concluir ou abortar a tentativa. Avalia espaço dos dois lados e ocupação projetada por terceiros. Defesa moderada, uma vez por aproximação, em corrida; não há defesa deliberada em treino/classificação. Agressividade e racecraft influenciam a decisão; consistência, ritmo, chuva, frenagem e gestão dos pneus preservam os atributos existentes.
+- Margens laterais combinadas em disputas próximas, distância longitudinal dependente da velocidade e maior margem na chuva. O limite de tráfego também restringe a aceleração. Neutralização cancela manobras deliberadas; bandeira azul cede espaço. Estratégia de boxes e controle de corrida originais continuam responsáveis pelas regras. Erros aleatórios de frenagem não são iniciados sob safety car ou no pit.
+- Reduzida a correção lateral por penetração entre IAs, especialmente em contatos alinhados; a velocidade lateral da IA entra no cálculo de contato com o jogador. Não é um simulador completo de dinâmica de veículos para a IA.
+- F10: `racecraft.drivers` informa modo atual, alvo, tentativas, conclusões, defesas, abortos e limite de tráfego em m/s (null = sem limite). Contadores reiniciam com resetRace. Uma tentativa concluída é uma passagem do alvo pelo critério de distância, não necessariamente uma mudança oficial de posição.
+- Preservados resolução, FOV, volante, assets, controles, calibração da física do jogador e orçamento gráfico da V12.2. Nenhum novo render pass ou loop de animação.
+
+## Validação
+
+23 scripts automatizados passaram, incluindo 10 mil configurações sintéticas de tráfego, troca de volta, bloqueio por terceiros, defesa única, neutralização, boxes e chuva. Inicializador Linux e servidor HTTP verificados com Node 22. Os testes não substituem uma corrida real: a taxa de ultrapassagens, comportamento em pelotão, relargadas, desempenho e sensação de colisão ainda precisam de validação no NUC. Sem promessa de 60 FPS; build Vite e gameplay WebGL não homologados nesta entrega.
+
+---
+
 # Apex Rush V12.2 — Driver Dynamics Alpha
 
 ## Linux (Node.js LTS e npm instalados)

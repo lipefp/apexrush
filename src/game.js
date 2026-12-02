@@ -1,3 +1,4 @@
+import {createRacecraft,snapshotTraffic,planRacecraft,trackGap} from "./ai/racecraft.js";
 import {inverseSteeringCurve,yawTarget,brakeBalanceLimit,createDrivingLoad,updateDrivingLoad,tyreCornerLoad,wheelCornerWear} from "./physics/driver-dynamics.js";
 import {createVisualCadence,decorativeEffectsAllowed,ribbonWindow,ribbonAhead,ribbonAlpha} from "./render/frame-budget.js";
 import {newDamage,impactPlan,applyImpactPlan,damageState,drsFunctional,DAMAGE_LIMITS} from "./physics/structural-damage.js";
@@ -1832,7 +1833,8 @@ function shuffleGrid() {
 const ais = AI_DEF.map(d => ({ car: makeCar(d.color, d.accent, false, false), def: d, name: d.name, color: d.css, dist: 0, s: 0, lat: 0, latV: 0, v: 0,
   skill: d.skill, vcap: VMAX * d.vmax, mood: 1, moodT: 1, moodTimer: 0, react: 0, finished: false, finishTime: 0, hitCd: 0, brakeT: 0,
   slip: 0, drs: false, drsElig: false, drsZone: false, comp: d.comp, wear: 0, pitT: 0, wantPit: false, err: 0, errSide: 1, errCd: 0, grass: false, x: 0, z: 0, h: 0, tx: 0, tz: 1, nx: 1, nz: 0, i: 0, tyreTemp: 0 }));
-const racers = [player, ...ais]; // a IA enxerga todos por (s, lat, v)
+const racers = [player, ...ais];
+const trafficSnapshot = []; // a IA enxerga todos por (s, lat, v)
 // O adversário online é visual/classificatório: não entra na física local nem na IA.
 let networkOpponent = null;
 
@@ -2009,7 +2011,8 @@ function resetRace() {
   lastPos = pk + 1; radioT = 0; radioQ.length = 0; radioCd = {}; $('radio').classList.add('hidden');
   $('tComp').style.color = TYRE[p.comp].col;
   const sk = DIFF[diffIdx];
-  for (const a of ais) {
+  for (const [aiIndex,a] of ais.entries()) {
+    a.racecraft=createRacecraft(); a.trafficId=aiIndex+1;
     a.dist = a.def.grid; a.lat = a.def.lat; a.latV = 0; a.v = 0; a.mood = a.moodT = 1; a.moodTimer = 0;
     a.ratings = AI_RATINGS[a.name] || { overall:75, pace:75, racecraft:75, consistency:75, braking:75, tyreManagement:75, wetSkill:75, aggression:75 };
     a.overall = a.ratings.overall;
@@ -2989,7 +2992,7 @@ function stepAI(a, dt) {
 
   // erro: na entrada de uma curva forte, às vezes freia tarde e escapa para a grama
   const ahead = (i + 22) % N;
-  if (a.err <= 0 && a.errCd <= 0 && !a.finished && VP[i] > VMAX * 0.9 && VP[ahead] < VMAX * 0.7) {
+  if (a.err <= 0 && a.errCd <= 0 && !a.finished && !a.pitting && !SC.active && VP[i] > VMAX * 0.9 && VP[ahead] < VMAX * 0.7) {
     a.errCd = 6;
     if (Math.random() < ERR_P[diffIdx] * (wet ? 1.8 : 1) * (a.consistencyFactor || 1)) {
       a.err = 1.8; a.errSide = -Math.sign(KS[ahead]) || 1;
@@ -3003,61 +3006,11 @@ function stepAI(a, dt) {
     latT = a.errSide * (HW + 3.5);
   }
 
-  // défense & ultrapassagem
-  let limit = Infinity, blue = 0;
-  let defending = false;
-  for (const o of racers) {
-    if (o === a) continue;
-    let gap = o.s - s; if (gap > L / 2) gap -= L; else if (gap < -L / 2) gap += L;
-    const dl = o.lat - a.lat, adl = Math.abs(dl);
-
-    // Contra o jogador: só reserva espaço quando os carros realmente estão
-    // emparelhados. Um piloto chegando no vácuo (mesma faixa, mas ainda atrás)
-    // não deve fazer a IA abandonar a linha antes da disputa começar.
-    // A margem é pequena e entra pelo controlador lateral inercial.
-    if (o === player && a.err <= 0 && Math.abs(gap) < 4.2 && adl < 2.35) {
-      const playerSide = Math.sign(dl) || 1;
-      const sideRoom = LATMAX - Math.abs(a.lat);
-      if (sideRoom > 1.0) {
-        const separationTarget = clamp(a.lat - playerSide * 0.38, -LATMAX, LATMAX);
-        latT += (separationTarget - latT) * 0.18;
-      }
-      defending = true;
-    }
-
-    // Carro adversário atrás chegando perto: defesa separada da disputa com o jogador.
-    if (o !== player && a.err <= 0 && gap < 0 && gap > -20 && o.v > a.v - 3 && !defending) {
-      const attackSide = dl > 0 ? 1 : -1;
-      latT = clamp(latT + attackSide * 2.0, -LATMAX, LATMAX);
-      defending = true;
-    }
-
-    if (a.err <= 0 && gap > 0 && gap < clamp(18 + (a.ratings && a.ratings.racecraft || 75) * 0.105, 24, 30) && o.v < a.v + 0.6 + ((a.ratings && a.ratings.aggression || 75) - 75) * 0.025 && adl < 3.1) {
-      // carro mais lento à frente: escolhe o lado com mais espaço e ultrapassa agressivo
-      let side = dl > 0 ? -1 : 1;
-      const racecraft = (a.ratings && a.ratings.racecraft) || 75;
-      const aggression = (a.ratings && a.ratings.aggression) || 75;
-      const passOffset = 3.0 + aggression * 0.006;
-      if (adl < 0.7) side = o.lat > 0 ? -1 : 1;
-      // Pilotos com mais racecraft comparam o espaço disponível dos dois lados antes de escolher.
-      if (racecraft >= 84) {
-        const roomLeft = LATMAX - Math.abs(o.lat - passOffset);
-        const roomRight = LATMAX - Math.abs(o.lat + passOffset);
-        side = roomLeft >= roomRight ? -1 : 1;
-      }
-      let cand = o.lat + side * passOffset;
-      if (Math.abs(cand) > LATMAX) { side = -side; cand = o.lat + side * passOffset; }
-      latT = clamp(cand, -LATMAX, LATMAX);
-      // carro parado ou quase parado à frente: segue rodando devagar enquanto desvia (antes travava em 0 e o pelotão ficava preso)
-      if (gap < 10 && adl < 2.5) limit = Math.min(limit, Math.max(o.v - 0.3, o.v < 4 ? (gap > 4 ? 3 : 1.5) : 0));
-      defending = false; // atacando, não defendendo
-    } else if (a.err <= 0 && Math.abs(gap) < 6 && adl < 3.0 && !defending) {
-      latT = clamp(latT + (dl > 0 ? -1.3 : 1.3), -LATMAX, LATMAX); // lado a lado: mantém distância
-    }
-    // bandeira azul: carro com uma volta de vantagem chegando por trás
-    if (o.dist - a.dist > L * 0.5 && gap < 0 && gap > -45) blue = o.lat > a.lat ? -1 : 1;
-  }
-  if (blue && a.err <= 0) { latT = blue * LATMAX; vt *= 0.95; }
+  // Traffic planning shares an immutable-for-this-step snapshot of the grid.
+  const decision=planRacecraft(a.racecraft,trafficSnapshot,a.trafficId,L,dt,latT,LATMAX,a.ratings,a.scV!=null||SC.active||a.finished,a.err>0,wet,raceMode==='race');
+  let limit=decision.limit;
+  if(a.err<=0&&!a.pitting) latT=decision.lat;
+  if(decision.mode==='yield')vt*=.95;
 
   // box: com pneu gasto, entra no pitlane, respeita o limitador e para no box da equipe
   if (!a.wantPit && !a.finished) {
@@ -3091,6 +3044,7 @@ function stepAI(a, dt) {
 
   vt=Math.min(vt*Math.sqrt(Math.min(mech.front,mech.rear)),mech.cap);
   if (a.scV != null) limit = Math.min(limit, a.scV);   // safety car: fila, sem ultrapassar
+  vt=Math.min(vt,limit); // cap both acceleration and braking branches
   if (!HG.flat && a.v > 2) a.v = Math.max(0, a.v - 9.81 * 0.85 * ((HT[(i + 1) % N] - HT[(i + N - 1) % N]) / (2 * DS)) * dt);   // subida/descida
   if (limit < a.v) a.v = Math.max(limit, a.v - 45 * dt);
   else if (a.v < vt) a.v = Math.min(vt, a.v + ACC * 0.97 * mech.power * Math.max(0, 1 - a.v / (VMAX * bonus)) * dt);
@@ -3131,18 +3085,19 @@ function stepAI(a, dt) {
 function separateAIs() {
   for (let m = 0; m < ais.length; m++) for (let n = m + 1; n < ais.length; n++) {
     const a = ais[m], b = ais[n];
-    let gap = mod(b.dist, L) - mod(a.dist, L); if (gap > L / 2) gap -= L; else if (gap < -L / 2) gap += L;
+    let gap = trackGap(a.dist,b.dist,L);
     if (Math.abs(gap) >= 4.8) continue;
     const dl = b.lat - a.lat;
     if (Math.abs(dl) >= 2.0) continue;
-    const push = (2.0 - Math.abs(dl)) * 0.5 * (dl >= 0 ? 1 : -1);
+    // Rear-end overlap should not eject both cars sideways.
+    const push = Math.abs(dl)<1.0 && Math.abs(gap)>1.0 ? 0 : Math.min(.12,(2.0 - Math.abs(dl)) * 0.5) * (dl >= 0 ? 1 : -1);
     b.lat = clamp(b.lat + push, -HW - 0.5, HW + 0.5); a.lat = clamp(a.lat - push, -HW - 0.5, HW + 0.5);
     if (Math.abs(b.lat - a.lat) < 1.9) {
       const rear = gap > 0 ? a : b, front = gap > 0 ? b : a;
       const dv = rear.v - front.v;                         // toque forte por trás quebra a asa de quem bate
       if (dv > 5 && !(rear.hitCd > 0)) { rear.hitCd = 0.5; v610Impact(rear,dv,Math.sin(rear.h),Math.cos(rear.h),1); v610Impact(front,dv*.75,-Math.sin(front.h),-Math.cos(front.h),-1); spawnSparks((a.x + b.x) / 2, 0.4, (a.z + b.z) / 2, 6); }
       rear.v = Math.min(rear.v, front.v * 0.97);
-      rear.dist -= (4.8 - Math.abs(gap)) * 0.5;
+      rear.dist -= Math.min(.35,(4.8 - Math.abs(gap)) * 0.5);
     }
   }
   // Não empurra a IA para fora da trajetória só porque o jogador está mais rápido.
@@ -3177,7 +3132,7 @@ function collidePlayerAI(a) {
 
   // Velocidade da IA no plano do mundo, para comparar os dois carros na mesma
   // direção de contato (não apenas a velocidade escalar ao longo da pista).
-  const avx = a.tx * a.v, avz = a.tz * a.v;
+  const avx = a.tx * a.v + a.nx * a.latV, avz = a.tz * a.v + a.nz * a.latV;
   const rv = (p.vx - avx) * bnx + (p.vz - avz) * bnz;
   if (rv < 0) {
     // Restituição baixa (0.12): absorve parte do impacto, preservando a sensação
@@ -3275,6 +3230,7 @@ function simulate(dt) {
       stepPlayer(h, inputGas, inputBrake, stIn, keys.hb, keys.ers || wheelSt.boost);
     }
     drsStep(p, Math.hypot(p.vx, p.vz));
+    snapshotTraffic(racers,trafficSnapshot);
     for (const a of ais) stepAI(a, h);
     separateAIs();
     for (const a of ais) { placeAI(a); raceControlUpdateRacer(a, !a.pitting && raceControlCarFullyOutside(a, a.i), h, false); drsStep(a, a.v); if (a.drsZone && a.drsElig && !a.finished) a.drs = true; }
@@ -6671,7 +6627,7 @@ function stepSessionSystems(dt) {
   }
 
   updateDRSZone();
-  if(ais) ais.forEach(a=>applyAIPersonality(a,dt));
+  // Racecraft runs exclusively on the fixed physics clock.
 }
 _extrasFrameFn = function(dt) {
   if(state!==ST.PLAYING)return;
@@ -7525,42 +7481,7 @@ function repairDamage(){ dmgFront*=0.1; dmgRear*=0.1; dmgEngine*=0.15; }
 // ================================================================
 // 6. AI COM PERSONALIDADE
 // ================================================================
-// Perfis: 0=agressivo, 1=equilibrado, 2=conservador, 3=defensor de pista
-const AI_PROFILES = ['aggressive','balanced','conservative','defender'];
-function assignAIPersonalities(){
-  ais.forEach((a,i)=>{
-    a.profile = AI_PROFILES[i % AI_PROFILES.length];
-    a.aggrT = 0; // cooldown de manobra agressiva
-  });
-}
-// Aplica comportamento baseado em perfil (chamado no loop de AI)
-function applyAIPersonality(a, dt){
-  if(!a.profile) return;
-  a.aggrT = Math.max(0, (a.aggrT||0)-dt);
-  const spd = Math.hypot(a.vx, a.vz);
-  switch(a.profile){
-    case 'aggressive':
-      // Tenta ultrapassar mais vezes, comete mais erros
-      if(a.aggrT<=0 && Math.random()<0.004*dt*60){
-        a.steer = (Math.random()-0.5)*0.6;
-        a.aggrT = 2;
-      }
-      break;
-    case 'conservative':
-      // Protege pneu: solta o acelerador antes das curvas
-      if(spd>60 && a.steer>0.3) { a.vx*=0.995; a.vz*=0.995; }
-      break;
-    case 'defender':
-      // Move para a linha do player para bloquear
-      const distToP=mod(player.dist-a.dist,L);
-      if(distToP<15&&distToP>0){
-        const lat=a.lat||0;
-        const pLat=player.lat||0;
-        a.steer=clampU((pLat-lat)*0.4,-0.5,0.5);
-      }
-      break;
-  }
-}
+// Personality is driven by AI_RATINGS in the fixed-step traffic planner.
 
 // ================================================================
 // 7. DRS ZONA REAL (ativa/desativa por trecho)
@@ -7779,7 +7700,6 @@ window.startRace = startRace; // garante que window.startRace existe
 const _startRaceWrapped = function() {
   _prevStartRace.apply(this, arguments);
   setTimeout(()=>{
-    assignAIPersonalities();
     setRaceObjectives();
     dmgFront = dmgRear = dmgEngine = 0;
     rainT = 0;
@@ -9405,7 +9325,7 @@ console.info('[Apex Rush V18] Driver Display do volante redesenhado e sincroniza
   panel.id = 'apxV20Diag';
   panel.setAttribute('aria-label', 'Monitor técnico Apex Rush');
   panel.innerHTML = `
-    <div class="v20d-head"><div class="v20d-title">APEX RUSH · V12.2</div><div class="v20d-actions"><button type="button" data-v20="copy">COPIAR</button><button type="button" data-v20="close">FECHAR</button></div></div>
+    <div class="v20d-head"><div class="v20d-title">APEX RUSH · V12.3</div><div class="v20d-actions"><button type="button" data-v20="copy">COPIAR</button><button type="button" data-v20="close">FECHAR</button></div></div>
     <div class="v20d-grid">
       <div class="v20d-card"><div class="v20d-label">FPS médio</div><div class="v20d-value" data-v20="fps">—</div><div class="v20d-sub" data-v20="low">5% low aprox. —</div></div>
       <div class="v20d-card"><div class="v20d-label">Frame time</div><div class="v20d-value" data-v20="frame">—</div><div class="v20d-sub" data-v20="avg">média —</div></div>
@@ -9452,7 +9372,7 @@ console.info('[Apex Rush V18] Driver Display do volante redesenhado e sincroniza
     const p95 = sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] : 0;
     const gl = renderer.getContext();
     const data = {
-      version: 'V12.2 Driver Dynamics Alpha',
+      version: 'V12.3 Racecraft Alpha',
       capturedAt: new Date().toISOString(),
       state: state, camera: camMode, car: CAR_MODEL,
       fpsAverage: mean ? +(1000 / mean).toFixed(1) : null,
@@ -9468,6 +9388,7 @@ console.info('[Apex Rush V18] Driver Display do volante redesenhado e sincroniza
       visualBudget:{...visualBudget,updates:visualCadence.report(),postTargetsAllocated:!!post.rtS},
       structuralDamage:{...damageState(player),activeFragments:v610Fragments().length},resourceLifecycle:ownedResources.report(),rearMirrors:rearMirrors.report(),cockpitBudget:{...cockpitBudget,screenSize:wheelRigObj?[wheelRigObj.ctx.canvas.width,wheelRigObj.ctx.canvas.height]:null},benchmark: benchmark.report(),gpuTiming:gpuTimer.report(),environment:{...environmentReport},venue:{...venueReport},crewMotion:{...crewMotionReport},pitService:{...pitServiceVisual.report},
       circuit:{name:TRACKS[TRACK_IDX].n,sector:Math.floor(mod(player.s,L)/(L/3))+1,inPit:!!player.inLim,terrainTiles:scene.children.filter(o=>o.name==='TrackTerrainTile').length,ribbonBatches:scene.userData.ribbonBatches||null},
+      racecraft: {drivers:ais.map(a=>({name:a.name,mode:a.racecraft?.mode,target:racers[a.racecraft?.target]?.name??null,passes:a.racecraft?.passes,completed:a.racecraft?.completed,defenses:a.racecraft?.defenses,aborts:a.racecraft?.aborts,cap:Number.isFinite(a.racecraft?.limit)?+a.racecraft.limit.toFixed(1):null}))},
       drivingDynamics: { ...player.drivingLoad, steering:player.steer, yawRate:player.yawR, brakeRequested:player.brakeDemandMeasured??0, brakeApplied:player.brakeActualMeasured??0 },
       tyreContact: { compound:TYRE[player.comp].n,temperaturesC:tireTemp4.slice(),wear:tireWear4.slice(),pressure:player._v610Damage?.pressure||[1,1,1,1],front:player.gripFrontMeasured,rear:player.gripRearMeasured,offroad:player.offroad,wheelClearanceBeforeCorrection:player.car.wheelSuspension.map(w=>w.contactGap??null),wheelCorrection:player.car.wheelSuspension.map(w=>w.contactCorrection??null) },
       modelAssets: window.__APEX_MODEL_DIAG || null,
@@ -10289,6 +10210,6 @@ const mfd=createMfd(mfdRoot,{
  closeOther(){document.getElementById('v66PitCommands')?.classList.remove('open');}
 });
 const resetRaceBeforeMfd=resetRace;resetRace=function(...args){mfd.setOpen(false);window.__v66NextTyre=null;wheelSt.box=false;return resetRaceBeforeMfd(...args);};
-window.__APEX_RUSH_VERSION__='V12.2 Driver Dynamics Alpha';
+window.__APEX_RUSH_VERSION__='V12.3 Racecraft Alpha';
 resetRace();showUI();window.__apxModuleComplete=true;last=performance.now();requestAnimationFrame(frame);
 /*<END>*/
