@@ -1,3 +1,4 @@
+import {createSessionLifecycle,resetDriverSession} from "./core/session-lifecycle.js";
 import {createCockpitArms} from "./animation/cockpit-arms.js";
 import {lightCockpit,lcdInterval,createWheelMaterials,createLcdCache} from "./render/cockpit-detail.js";
 import {coarseTerrainIndices,terrainNearDistance,createTerrainLOD} from "./track/terrain-lod.js";
@@ -5,7 +6,7 @@ import {createRacecraft,snapshotTraffic,planRacecraft,trackGap} from "./ai/racec
 import {inverseSteeringCurve,yawTarget,brakeBalanceLimit,createDrivingLoad,updateDrivingLoad,tyreCornerLoad,wheelCornerWear} from "./physics/driver-dynamics.js";
 import {createVisualCadence,decorativeEffectsAllowed,ribbonWindow,ribbonAhead,ribbonAlpha} from "./render/frame-budget.js";
 import {newDamage,impactPlan,applyImpactPlan,damageState,drsFunctional,DAMAGE_LIMITS} from "./physics/structural-damage.js";
-import {createOwnedResources,restoreDamageVisual} from "./render/resource-lifecycle.js";
+import {createOwnedResources,restoreDamageVisual,isolateMeshMaterials} from "./render/resource-lifecycle.js";
 import {createRearMirrors} from "./render/rear-mirrors.js";
 import {isLowEndIntegrated,distanceThreshold,prepareShaders} from "./render/cockpit-budget.js";
 import {repairWheelGeometry} from "./render/wheel-repair.js";
@@ -148,6 +149,7 @@ renderer.toneMappingExposure = 1.1;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 const gpuTimer=createGpuTimer(renderer.getContext());
 const ownedResources=createOwnedResources();
+const sessionLifecycle=createSessionLifecycle();
 const lowEndIntegrated=isLowEndIntegrated(renderer.getContext());
 const performanceProfile=createPerformanceProfile({integrated:lowEndIntegrated});
 const visualCadence=createVisualCadence();
@@ -1973,7 +1975,8 @@ function raceControlUpdateRacer(r, fullyOutside, dt, isPlayer = false) {
 
 // Reinicia todo o estado da corrida. Nenhum objeto 3D, listener ou nó de áudio é recriado aqui.
 function resetRace() {
-  hideMechanics();
+  sessionLifecycle.reset();
+  hideMechanics(); closePitOverlay(); rearMirrors.dispose();
   benchmark.reset(); gpuTimer.reset(); rearMirrors.resetStats(); visualCadence.reset(); simClock.reset(); simulationDt=0; weather.restart(); wet=weather.wet; weatherPaintAt=-Infinity;
   v610ClearFragments();
   if (window.__apxPitSession) { const banner=document.getElementById("qualiBanner"); if(banner)banner.style.display="none"; }
@@ -1985,6 +1988,7 @@ function resetRace() {
   secStart = 0; lastSecTime = -1; lastSecIdx = -1; lastSecClass = 'sec-none';
   lightsShown = -1; lightsHideT = 0; pbT = 0; uiT = 0; smokeAcc = 0; filled = -1; passT.fill(0); drsWasAvail = false;
   const p = player;
+  resetDriverSession(p); pitNextComp=tyreIdx;
   // Reinicia o estado dinâmico da suspensão para não carregar balanço da corrida anterior.
   for (const r of racers) {
     for (const w of (r.car.wheelSuspension || [])) {
@@ -2017,7 +2021,7 @@ function resetRace() {
   const sk = DIFF[diffIdx];
   for (const [aiIndex,a] of ais.entries()) {
     a.racecraft=createRacecraft(); a.trafficId=aiIndex+1;
-    a.dist = a.def.grid; a.lat = a.def.lat; a.latV = 0; a.v = 0; a.mood = a.moodT = 1; a.moodTimer = 0;
+    a.dist = a.def.grid; resetDriverSession(a,{lapIndex:Math.floor(a.dist/L)}); a.lat = a.def.lat; a.latV = 0; a.v = 0; a.mood = a.moodT = 1; a.moodTimer = 0;
     a.ratings = AI_RATINGS[a.name] || { overall:75, pace:75, racecraft:75, consistency:75, braking:75, tyreManagement:75, wetSkill:75, aggression:75 };
     a.overall = a.ratings.overall;
     a.brakeFactor = clamp(0.86 + a.ratings.braking * 0.0015, 0.95, 1.02);
@@ -2423,11 +2427,11 @@ bindOpts('optWx', v => applyWeather(v === 1));
 bindOpts('optCar', v => setCarModel(['f1', 'apex', 'mclaren'][v]));
 // btnStart vai para seleção de equipe (wired nas features extras)
 $('btnAgain').addEventListener('click', startRace);
-$('btnRestart').addEventListener('click', startRace);
+$('btnRestart').addEventListener('click', () => startRace());
 $('btnResume').addEventListener('click', togglePause);
 $('btnPause').addEventListener('click', togglePause);
-$('btnMenu').addEventListener('click', toMenu);
-$('btnMenu2').addEventListener('click', toMenu);
+$('btnMenu').addEventListener('click', () => toMenu());
+$('btnMenu2').addEventListener('click', () => toMenu());
 
 window.addEventListener('resize', () => {
   applyPixelRatio();
@@ -4542,23 +4546,21 @@ function makeApexSponsorDecal(team, sponsorLabel) {
   return tex;
 }
 
+function releaseSponsorDecals(car){
+  const old=car._apxSponsorDecals;if(!old)return;old.removeFromParent();ownedResources.dispose(old);car._apxSponsorDecals=null;
+}
 function applyApexSponsorDecals(car, team) {
   if (!car || !car.group) return;
   if (car._apxSponsorDecals && car._apxSponsorTeam === team.code) { car._apxSponsorDecals.visible = true; return; }
   car._apxSponsorTeam = team.code;
-  if (car._apxSponsorDecals) {
-    const old = car._apxSponsorDecals; car.group.remove(old);
-    old.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) {
-      const mats = Array.isArray(o.material) ? o.material : [o.material];
-      mats.forEach(m => { if (m.map) m.map.dispose(); m.dispose(); });
-    }});
-  }
+  releaseSponsorDecals(car);
   const decals = new THREE.Group(); decals.name = 'ApexRush_TeamSponsorDecals';
   [-1, 1].forEach(side => {
     const texture = makeApexSponsorDecal(team, side > 0 ? team.titleSponsor : (team.sponsors[1] || team.tyreSupplier));
     if (!texture) return;
-    const mat = new THREE.MeshBasicMaterial({ map: texture, transparent: true, side: THREE.DoubleSide, depthWrite: false, toneMapped: false });
-    const mark = new THREE.Mesh(new THREE.PlaneGeometry(0.88, 0.19), mat);
+    ownedResources.own(decals,texture);
+    const mat = ownedResources.own(decals,new THREE.MeshBasicMaterial({ map: texture, transparent: true, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }));
+    const mark = new THREE.Mesh(ownedResources.own(decals,new THREE.PlaneGeometry(0.88, 0.19)), mat);
     mark.name = `TeamSponsor_${side < 0 ? 'Left' : 'Right'}`;
     mark.position.set(side * 0.88, 0.47, -0.2);
     mark.rotation.y = side * Math.PI / 2;
@@ -5016,7 +5018,7 @@ function endQuali() {
   if (window.__apxPitSession && !window._champRace) { showMsg('CLASSIFICAÇÃO ENCERRADA · P' + (pos || '–') + '<br><small>Retorne ao box da equipe.</small>', 7); window.__apxPitSession.endRequested = true; return; }
   msg += '<small>Você larga em ' + pos + 'º. Corrida em 8 s.</small>';
   showMsg(msg, 8);
-  setTimeout(() => { if (state === ST.PLAYING && !QUALI.active) { raceMode = 'race'; startRace(); } }, 8000);
+  sessionLifecycle.later(() => { if (state === ST.PLAYING && !QUALI.active) { raceMode = 'race'; startRace(); } }, 8000);
 }
 
 // showUI já foi atualizada acima para suportar ST_TEAM (10) e ST_REMAP (11)
@@ -5727,7 +5729,7 @@ function bindApexModularF1(car, model) {
         tireMesh: tire, baseTireScale: tire.scale.clone(), baseY, currentY: baseY, velocityY: 0 });
       baseYTotal += baseY; baseYCount++;
     }
-    if (disc) car.brakeDiscs.push({ mesh: disc, heat: 0, front: d.front });
+    if (disc) {isolateMeshMaterials(disc,model,ownedResources);car.brakeDiscs.push({ mesh: disc, heat: 0, front: d.front });}
   }
   car._rideBaseWheelY = baseYCount ? baseYTotal / baseYCount : 0.345;
   const frontWheels = car.wheelSuspension.filter(w => w.front);
@@ -7398,7 +7400,7 @@ function careerFinishHook() {
   saveCareer(career);
 
   // Mostra overlay após tela de fim de corrida
-  setTimeout(() => {
+  sessionLifecycle.later(() => {
     if (state === ST.FINISHED) renderCareerUI();
   }, 2000);
 }
@@ -7408,7 +7410,7 @@ const _origFinishRaceOrig = finishRace;
 window.finishRace = function() {
   _origFinishRaceOrig.apply(this, arguments);
   if (window._careerRaceActive && career) careerFinishHook();
-  setTimeout(checkObjectives, 500);
+  sessionLifecycle.later(checkObjectives, 500);
 };
 
 // LED e LCD atualizados pelo HUD principal, sem reconstrução do painel legado oculto.
@@ -7716,7 +7718,7 @@ const _prevStartRace = startRace; // startRace é sempre definida
 window.startRace = startRace; // garante que window.startRace existe
 const _startRaceWrapped = function() {
   _prevStartRace.apply(this, arguments);
-  setTimeout(()=>{
+  sessionLifecycle.later(()=>{
     setRaceObjectives();
     dmgFront = dmgRear = dmgEngine = 0;
     rainT = 0;
@@ -9343,7 +9345,7 @@ console.info('[Apex Rush V18] Driver Display do volante redesenhado e sincroniza
   panel.id = 'apxV20Diag';
   panel.setAttribute('aria-label', 'Monitor técnico Apex Rush');
   panel.innerHTML = `
-    <div class="v20d-head"><div class="v20d-title">APEX RUSH · V12.5</div><div class="v20d-actions"><button type="button" data-v20="copy">COPIAR</button><button type="button" data-v20="close">FECHAR</button></div></div>
+    <div class="v20d-head"><div class="v20d-title">APEX RUSH · V12.6</div><div class="v20d-actions"><button type="button" data-v20="copy">COPIAR</button><button type="button" data-v20="close">FECHAR</button></div></div>
     <div class="v20d-grid">
       <div class="v20d-card"><div class="v20d-label">FPS médio</div><div class="v20d-value" data-v20="fps">—</div><div class="v20d-sub" data-v20="low">5% low aprox. —</div></div>
       <div class="v20d-card"><div class="v20d-label">Frame time</div><div class="v20d-value" data-v20="frame">—</div><div class="v20d-sub" data-v20="avg">média —</div></div>
@@ -9390,7 +9392,7 @@ console.info('[Apex Rush V18] Driver Display do volante redesenhado e sincroniza
     const p95 = sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] : 0;
     const gl = renderer.getContext();
     const data = {
-      version: 'V12.5 Cockpit Articulation Alpha',
+      version: 'V12.6 Session Lifecycle Alpha',
       capturedAt: new Date().toISOString(),
       state: state, camera: camMode, car: CAR_MODEL,
       fpsAverage: mean ? +(1000 / mean).toFixed(1) : null,
@@ -9405,7 +9407,7 @@ console.info('[Apex Rush V18] Driver Display do volante redesenhado e sincroniza
       surfaceMaterial:surfaceMaps?"PBR-CC0":"procedural-fallback", periodicTasks: maintenance.size, simulation:{outerHz:60,physicsHz:120,ticks:simClock.ticks,droppedSeconds:+simClock.droppedSeconds.toFixed(3)}, weather:{rain:weather.rain,water:weather.water,forecast:weather.forecast()}, distanceLOD:{batches:distanceBatches?.length||0,sourceTriangles:distanceBatches?.sourceTriangles||0,triangles:distanceBatches?.triangles||0,farTriangles:distanceBatches?.farTriangles??null,farActive:ais.filter(a=>a.car._distanceActive&&a.car._distanceModel?.userData.farLOD).length,active:ais.filter(a=>a.car._distanceActive).length},
       terrainLOD:terrainLOD.report(),
       visualBudget:{...visualBudget,updates:visualCadence.report(),postTargetsAllocated:!!post.rtS},
-      structuralDamage:{...damageState(player),activeFragments:v610Fragments().length},resourceLifecycle:ownedResources.report(),rearMirrors:rearMirrors.report(),cockpitBudget:{...cockpitBudget,lcd:lcdCache.report(),materials:wheelRigObj?.materials.report()||null,arms:wheelRigObj?.arms.report()||null,screenSize:wheelRigObj?[wheelRigObj.ctx.canvas.width,wheelRigObj.ctx.canvas.height]:null},benchmark: benchmark.report(),gpuTiming:gpuTimer.report(),environment:{...environmentReport},venue:{...venueReport},crewMotion:{...crewMotionReport},pitService:{...pitServiceVisual.report},
+      structuralDamage:{...damageState(player),activeFragments:v610Fragments().length},resourceLifecycle:{...ownedResources.report(),...ownedResources.diagnostics()},sessionLifecycle:sessionLifecycle.report(),rearMirrors:rearMirrors.report(),cockpitBudget:{...cockpitBudget,lcd:lcdCache.report(),materials:wheelRigObj?.materials.report()||null,arms:wheelRigObj?.arms.report()||null,screenSize:wheelRigObj?[wheelRigObj.ctx.canvas.width,wheelRigObj.ctx.canvas.height]:null},benchmark: benchmark.report(),gpuTiming:gpuTimer.report(),environment:{...environmentReport},venue:{...venueReport},crewMotion:{...crewMotionReport},pitService:{...pitServiceVisual.report},
       circuit:{name:TRACKS[TRACK_IDX].n,sector:Math.floor(mod(player.s,L)/(L/3))+1,inPit:!!player.inLim,terrainTiles:scene.children.filter(o=>o.name==='TrackTerrainTile').length,ribbonBatches:scene.userData.ribbonBatches||null},
       racecraft: {drivers:ais.map(a=>({name:a.name,mode:a.racecraft?.mode,target:racers[a.racecraft?.target]?.name??null,passes:a.racecraft?.passes,completed:a.racecraft?.completed,defenses:a.racecraft?.defenses,aborts:a.racecraft?.aborts,cap:Number.isFinite(a.racecraft?.limit)?+a.racecraft.limit.toFixed(1):null}))},
       drivingDynamics: { ...player.drivingLoad, steering:player.steer, yawRate:player.yawR, brakeRequested:player.brakeDemandMeasured??0, brakeApplied:player.brakeActualMeasured??0 },
@@ -10066,7 +10068,7 @@ window.__APEX_RUSH_VERSION__ = 'V6.1 Garage Atmosphere';
  function buildShowCars(){
   if(!f26Gltf||!f26Template||!f26Template.userData.apxModularF1)return;
   if(showCarTemplate===f26Template)return;
-  showCars.forEach(c=>showScene.remove(c.group));showCars.length=0;
+  showCars.forEach(c=>{releaseSponsorDecals(c);ownedResources.dispose(c.glbModel);showScene.remove(c.group);});showCars.length=0;
   TEAM_DEF.forEach((team,i)=>{const g=new THREE.Group(),model=f26Template.clone(true);g.name='Showroom_'+team.code;g.position.set(bayX(i),0,0);g.add(model);const c={group:g,glbModel:model,flapA:0};tintApexModularF1(model,team.primary,team.accent);bindApexModularF1(c,model);applyApexSponsorDecals(c,team);showScene.add(g);showCars.push(c);});showCarTemplate=f26Template;
  }
  TEAM_DEF.forEach((t,i)=>{const g=new THREE.Group();g.position.set(bayX(i)-1.55,0,.65);g.rotation.y=.28;showScene.add(g);showCrew.push(g);});
@@ -10229,6 +10231,6 @@ const mfd=createMfd(mfdRoot,{
  closeOther(){document.getElementById('v66PitCommands')?.classList.remove('open');}
 });
 const resetRaceBeforeMfd=resetRace;resetRace=function(...args){mfd.setOpen(false);window.__v66NextTyre=null;wheelSt.box=false;return resetRaceBeforeMfd(...args);};
-window.__APEX_RUSH_VERSION__='V12.5 Cockpit Articulation Alpha';
+window.__APEX_RUSH_VERSION__='V12.6 Session Lifecycle Alpha';
 resetRace();showUI();window.__apxModuleComplete=true;last=performance.now();requestAnimationFrame(frame);
 /*<END>*/

@@ -1,3 +1,22 @@
+# Apex Rush V12.6 — Session Lifecycle Alpha
+
+## Linux
+Extraia em `Apex_Rush_V12_6_Session_Lifecycle_Alpha` e execute `bash start-linux.sh` ou `npm run cdn` (Node.js LTS e internet para a CDN). Acesse http://localhost:4173. Vite: `bash start-linux.sh dev`. Windows: `start-windows.bat`.
+
+## Ciclo de vida
+- `src/core/session-lifecycle.js`: escopo por geração da sessão; quatro agendamentos legados (transição da classificação, UI da carreira, objetivos e inicialização de objetivos) são cancelados no reset. Não substitui os temporizadores de boot, transições de menu ou de rede. O callback de classificação continua condicionado ao estado PLAYING, como antes.
+- Reset dos indicadores transitórios de box, limitador, duração de serviço e cronometragem de voltas da IA; overlay de pit fechado e alvos de render dos retrovisores descartados. Os retrovisores podem ser alocados novamente quando necessários.
+- Botões de restart e menu passam a consultar a função atual, respeitando os wrappers de rede/paddock existentes. Não altera as regras de rede.
+- Registro de propriedade explícita com referências compartilhadas contabilizadas e descarte uma única vez quando o último proprietário registrado libera o recurso. Geometrias e texturas do GLB continuam compartilhadas; o registro não é um coletor de todo o heap ou GPU.
+- Materiais mutáveis dos discos isolados por modelo (o brilho térmico não contamina os outros carros). Decalques de patrocinador passam a ter geometria, material e textura registrados; descarte na troca de equipe e na substituição de modelos do showroom. Os templates compartilhados permanecem vivos.
+- F10: `sessionLifecycle` (geração, pendentes, agendados, executados e cancelados), `resourceLifecycle` (alocações/vínculos, liberações, ativos, descartes bem-sucedidos, erros). O total de recursos ativos inclui recursos permanentes e não mede bytes; não equivale a vazamento. A isolação de materiais pode aumentar a contagem normal de materiais.
+- Física, IA, resolução, câmeras, LOD, cockpit e assets inalterados. Ainda há código legado e recursos permanentes fora do registro; não é uma refatoração integral do motor.
+
+## Validação
+26 scripts automatizados, incluindo 100 resets simulados, 200 callbacks cancelados, 100 ciclos de isolamento/descarte de materiais, referência compartilhada e integração estática. Teste HTTP local e verificação do ZIP. Não houve homologação WebGL, build Vite ou medição real de FPS/memória. No NUC: repetir corrida/restart/menu 5 vezes no mesmo circuito, copiar F10 após cada sessão, comparar recursos ativos, geometrias, texturas, callbacks pendentes e erros; confirmar freios e overlay de boxes. Não comparar contagens absolutas com versões anteriores como se fossem o mesmo conjunto de recursos rastreados.
+
+---
+
 # Apex Rush V12.5 — Cockpit Articulation Alpha
 
 ## Linux
