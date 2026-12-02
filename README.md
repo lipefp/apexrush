@@ -1,3 +1,89 @@
+# Apex Rush V12.7 — Online Rooms Alpha
+
+## Multiplayer e servidor Linux
+- Consulte [docs/ONLINE-LINUX.md](docs/ONLINE-LINUX.md) para Docker Compose, proxy reverso e execução sem Docker.
+- `docker compose up -d --build` hospeda o jogo e o WebSocket de salas no mesmo endereço. O modo `npm run cdn` continua offline/local.
+- Salas de dois pilotos, link de convite, pista validada e largada sincronizada. A física continua local; sem anticheat, colisão entre humanos, IA online ou reconexão. Não houve teste de gameplay WebGL ou de implantação no servidor externo.
+- Linux offline: `bash start-linux.sh`. Windows offline: `start-windows.bat`.
+
+---
+
+# Apex Rush V12.6 — Session Lifecycle Alpha
+
+## Linux
+Extraia em `Apex_Rush_V12_6_Session_Lifecycle_Alpha` e execute `bash start-linux.sh` ou `npm run cdn` (Node.js LTS e internet para a CDN). Acesse http://localhost:4173. Vite: `bash start-linux.sh dev`. Windows: `start-windows.bat`.
+
+## Ciclo de vida
+- `src/core/session-lifecycle.js`: escopo por geração da sessão; quatro agendamentos legados (transição da classificação, UI da carreira, objetivos e inicialização de objetivos) são cancelados no reset. Não substitui os temporizadores de boot, transições de menu ou de rede. O callback de classificação continua condicionado ao estado PLAYING, como antes.
+- Reset dos indicadores transitórios de box, limitador, duração de serviço e cronometragem de voltas da IA; overlay de pit fechado e alvos de render dos retrovisores descartados. Os retrovisores podem ser alocados novamente quando necessários.
+- Botões de restart e menu passam a consultar a função atual, respeitando os wrappers de rede/paddock existentes. Não altera as regras de rede.
+- Registro de propriedade explícita com referências compartilhadas contabilizadas e descarte uma única vez quando o último proprietário registrado libera o recurso. Geometrias e texturas do GLB continuam compartilhadas; o registro não é um coletor de todo o heap ou GPU.
+- Materiais mutáveis dos discos isolados por modelo (o brilho térmico não contamina os outros carros). Decalques de patrocinador passam a ter geometria, material e textura registrados; descarte na troca de equipe e na substituição de modelos do showroom. Os templates compartilhados permanecem vivos.
+- F10: `sessionLifecycle` (geração, pendentes, agendados, executados e cancelados), `resourceLifecycle` (alocações/vínculos, liberações, ativos, descartes bem-sucedidos, erros). O total de recursos ativos inclui recursos permanentes e não mede bytes; não equivale a vazamento. A isolação de materiais pode aumentar a contagem normal de materiais.
+- Física, IA, resolução, câmeras, LOD, cockpit e assets inalterados. Ainda há código legado e recursos permanentes fora do registro; não é uma refatoração integral do motor.
+
+## Validação
+26 scripts automatizados, incluindo 100 resets simulados, 200 callbacks cancelados, 100 ciclos de isolamento/descarte de materiais, referência compartilhada e integração estática. Teste HTTP local e verificação do ZIP. Não houve homologação WebGL, build Vite ou medição real de FPS/memória. No NUC: repetir corrida/restart/menu 5 vezes no mesmo circuito, copiar F10 após cada sessão, comparar recursos ativos, geometrias, texturas, callbacks pendentes e erros; confirmar freios e overlay de boxes. Não comparar contagens absolutas com versões anteriores como se fossem o mesmo conjunto de recursos rastreados.
+
+---
+
+# Apex Rush V12.5 — Cockpit Articulation Alpha
+
+## Linux
+Extraia o ZIP completo em uma nova pasta. Entre em `Apex_Rush_V12_5_Cockpit_Articulation_Alpha` e execute `bash start-linux.sh` ou `npm run cdn`. Node.js LTS e internet para Three.js CDN necessários. Acesse http://localhost:4173. Para Vite local: `bash start-linux.sh dev`. Windows: `start-windows.bat`.
+
+## Cockpit
+- Novo GLB do volante: 211.359 → 167.442 triângulos (-20,8% frente à V12.4; -49,6% frente ao original de 332.248). Simplificação offline a partir do original V11.5.2; preserva as 29 malhas, 22 materiais, cinco texturas, transformações e geometria LCD, com os dois vértices inválidos corrigidos. Os detalhes das malhas simplificadas podem mudar; não houve teste visual. Ferramenta e métricas por malha: `tools/optimize-wheel-v125.py` e `docs/wheel-optimization-v125.json`.
+- Perfil GPU integrada e Auto com fallback de asfalto leve: desativa o clearcoat de dois materiais do volante, com restauração em qualidade de referência. O Auto continua podendo entrar em modo leve mesmo que a identidade da GPU seja ocultada. Não identifica a GPU física quando o navegador mascara o renderer. A ocultação de conectores traseiros permanece condicionada à vista frontal de cockpit.
+- LCD conserva tamanho 768×461 e regiões interativas. Intervalo mínimo de 160 ms no cockpit leve (90 ms no normal), 300 ms na T-Cam leve (200 ms no normal); valores visíveis iguais não provocam redraw/upload. Relógio do LCD mostra décimos; HUD principal conserva precisão de milésimos. Ações do volante forçam atualização. Sem alteração na densidade de pixels do jogo.
+- Mãos originais acompanham as empunhaduras; dois segmentos por braço, ombros fixos na referência neutra e cotovelo calculado analiticamente. Pequeno ajuste de alcance se necessário. Não é retargeting Mixamo nem piloto completo com rig; não há teste de interseções com o cockpit. A cabeça e o piloto externo permanecem como na V12.4. Não altera física, direção, FOV, IA, danos ou circuitos.
+- F10: `cockpitBudget.lcd.skipped`, `materials` (modo leve, quantidade de materiais e mudanças), `arms` (modo procedural e atualizações). `crewMotion.driver` continua identificando o piloto externo estático.
+
+## Validação
+25 scripts automatizados; 5.202 poses analíticas de braços testadas de -1,3 a +1,3 rad, cache LCD e material reversível (mock), integridade real dos índices e atributos do GLB. Cinco texturas e materiais originais binariamente/estruturalmente preservados; somente o GLB do volante mudou entre os 53 assets não JSON. O manifesto também foi atualizado. Teste HTTP local e ZIP íntegro. Não é homologação visual/WebGL nem medição de FPS. Repetir Spa no NUC com Auto FPS, cockpit e T-Cam, mesma resolução, 12 carros, clima seco; verificar luvas, cotovelos, LCD, conectores e `cockpitBudget`. Build Vite não homologado.
+
+---
+
+# Apex Rush V12.4 — Circuit Budget Alpha
+
+## Linux
+
+Extraia o ZIP completo, entre em `Apex_Rush_V12_4_Circuit_Budget_Alpha` e execute `bash start-linux.sh` (CDN, Node.js LTS e internet necessários), ou `npm run cdn`. Acesse http://localhost:4173. Vite: `bash start-linux.sh dev`. Windows: `start-windows.bat`.
+
+## Orçamento geométrico
+
+- Novo LOD indexado do terreno: blocos de até 8×8 células (subdivididos quando necessário) simplificam apenas áreas que admitem um limite conservador de diferença vertical de 0,18 m. Todas as bordas de cada bloco continuam usando os vértices originais; o terreno próximo, faixa protegida da pista e boxes e blocos com relevo mais irregular permanecem detalhados. Não altera o campo de alturas, a aderência ou o traçado físico. Normais e UV originais são compartilhados; o índice alternativo fica no mesmo buffer e a troca usa drawRange, sem adicionar meshes ou passes de renderização. Há um custo adicional de memória de índices.
+- Auto FPS ativa o LOD a partir do tier 1: distâncias de 260/200/150 m até a borda do tile; perfil GPU integrada usa 130 m. Retorno à malha completa a 80% da distância; perfis de diagnóstico A/B e qualidade alta mantêm terreno integral. O modo leve manual usa 200 m. As distâncias são parâmetros iniciais de calibração.
+- Segundo LOD compartilhado dos carros de IA, com agrupamento de vértices por posição, UV e normal. Reutiliza os materiais do primeiro LOD e mantém o modelo original próximo, o jogador intacto e a proteção para carros danificados. Auto tiers 1–3: 250/200/160 m; integrada: 145 m; histerese de 20%. Não cria novos passes. A representação distante pode perder detalhes finos e necessita validação visual.
+- F10: `terrainLOD` informa totais das malhas selecionadas, economia potencial naquele instante, número de tiles simplificados e limite vertical; não é uma medida de triângulos efetivamente enviados à GPU (frustum, sombras e outros passes influenciam). `distanceLOD.farTriangles` e `farActive` informam geometria por carro e contagem ativa. Os piores frames registram os indicadores de terreno. Sem alterações na IA V12.3, física, FOV, resolução, volante ou assets.
+
+## Validação
+
+24 scripts automatizados. Teste sintético de terreno protegido: 22.440 → 7.772 triângulos quando todo o terreno elegível está distante, redução de 65,4%; cobertura, orientação, costuras, proteção, limites de relevo e retorno à malha completa verificados. Segundo LOD testado com buffers simulados. Não é uma medição de Spa, nem de FPS. O gameplay WebGL, aparência de transições e build Vite não foram homologados. Compare a V12.3 e V12.4 no NUC, mesma pista, mesma câmera e perfil. Não há garantia de 60 FPS.
+
+---
+
+# Apex Rush V12.3 — Racecraft Alpha
+
+## Linux
+
+Extraia o ZIP completo, entre em `Apex_Rush_V12_3_Racecraft_Alpha` e execute `bash start-linux.sh` (CDN; Node.js LTS e internet necessários). Acesse http://localhost:4173. Para Vite local, `bash start-linux.sh dev`. Windows: `start-windows.bat`.
+
+## IA competitiva
+
+- Novo módulo `src/ai/racecraft.js`, integrado ao passo fixo de 120 Hz. Uma fotografia de posições, velocidades e estado dos boxes é reutilizada pelos pilotos; a escolha de faixa não é sobrescrita por cada adversário em sequência.
+- Ultrapassagem comprometida com uma faixa até concluir ou abortar a tentativa. Avalia espaço dos dois lados e ocupação projetada por terceiros. Defesa moderada, uma vez por aproximação, em corrida; não há defesa deliberada em treino/classificação. Agressividade e racecraft influenciam a decisão; consistência, ritmo, chuva, frenagem e gestão dos pneus preservam os atributos existentes.
+- Margens laterais combinadas em disputas próximas, distância longitudinal dependente da velocidade e maior margem na chuva. O limite de tráfego também restringe a aceleração. Neutralização cancela manobras deliberadas; bandeira azul cede espaço. Estratégia de boxes e controle de corrida originais continuam responsáveis pelas regras. Erros aleatórios de frenagem não são iniciados sob safety car ou no pit.
+- Reduzida a correção lateral por penetração entre IAs, especialmente em contatos alinhados; a velocidade lateral da IA entra no cálculo de contato com o jogador. Não é um simulador completo de dinâmica de veículos para a IA.
+- F10: `racecraft.drivers` informa modo atual, alvo, tentativas, conclusões, defesas, abortos e limite de tráfego em m/s (null = sem limite). Contadores reiniciam com resetRace. Uma tentativa concluída é uma passagem do alvo pelo critério de distância, não necessariamente uma mudança oficial de posição.
+- Preservados resolução, FOV, volante, assets, controles, calibração da física do jogador e orçamento gráfico da V12.2. Nenhum novo render pass ou loop de animação.
+
+## Validação
+
+23 scripts automatizados passaram, incluindo 10 mil configurações sintéticas de tráfego, troca de volta, bloqueio por terceiros, defesa única, neutralização, boxes e chuva. Inicializador Linux e servidor HTTP verificados com Node 22. Os testes não substituem uma corrida real: a taxa de ultrapassagens, comportamento em pelotão, relargadas, desempenho e sensação de colisão ainda precisam de validação no NUC. Sem promessa de 60 FPS; build Vite e gameplay WebGL não homologados nesta entrega.
+
+---
+
 # Apex Rush V12.2 — Driver Dynamics Alpha
 
 ## Linux (Node.js LTS e npm instalados)

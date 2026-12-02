@@ -1,0 +1,14 @@
+services:
+  apex-rush:
+    build:
+      context: .
+      dockerfile: ${APEX_DOCKERFILE:-Dockerfile}
+    restart: unless-stopped
+    ports:
+      - "${APEX_BIND:-127.0.0.1}:${APEX_PORT:-4173}:4173"
+    init: true
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:4173/healthz',timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3

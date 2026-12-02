@@ -107,8 +107,8 @@
   {
     "name": "WHEEL_URL",
     "path": "models/wheel_url.glb",
-    "bytes": 5639088,
-    "sha256": "803a18252c7b43018cf4393a448ed8978b79efc7ca1153a3199676ee0a73cc5c",
+    "bytes": 4529344,
+    "sha256": "9362d8315864d366e8cdae50fa19cb7614a9589ded2c0f22dda5938a6b872007",
     "mime": "model/gltf-binary"
   },
   {

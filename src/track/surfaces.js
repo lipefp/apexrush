@@ -13,7 +13,9 @@ export function terrainTiles(hg, tileCells=48){
    normal.set([-dx/len,1/len,-dz/len],p*3);
    if(i<w-1&&j<h-1){index.set([p,p+w,p+1,p+1,p+w,p+w+1],k);k+=6;}
   }
-  tiles.push({position,uv,normal,index});
+  const protectedVertices=hg.protectedVertices?new Uint8Array(w*h):null;
+  if(protectedVertices)for(let j=0;j<h;j++)for(let i=0;i<w;i++)protectedVertices[j*w+i]=hg.protectedVertices[(z+j)*nx+x+i];
+  tiles.push({position,uv,normal,index,width:w,height:h,protectedVertices});
  }
  return tiles;
 }
