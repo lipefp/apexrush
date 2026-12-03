@@ -29,7 +29,7 @@ import { createGpuTimer } from "./core/gpu-timer.js";
 import { roadDetailPixels, circuitArt, mergeRoadRibbons } from "./track/art.js";
 import { circuitsScreen, sessionSnapshot, resultsScreen, championshipScreen, settingsScreen } from "./ui/screens/season.js";
 import { paddockScreen, teamsScreen } from "./ui/screens/paddock.js";
-import { garageScreen, setupIndicators } from "./ui/screens/garage.js";
+import { garageScreen, setupIndicators, setupLabels } from "./ui/screens/garage.js";
 import { createMfd, PARTS } from "./ui/hud/mfd.js";
 import { RADIO_CATEGORIES, radioQuestions, cycleCategory } from "./ui/hud/radio.js";
 import { createTower } from "./ui/hud/tower.js";
@@ -8292,9 +8292,10 @@ document.addEventListener('input', e => {
   const s = e.target.dataset && e.target.dataset.sl; if (!s) return;
   if (!Object.hasOwn(SETUP_SCHEMA,s)) return;
   const v = setupValue(s,+e.target.value);
-  if (s === 'bb') brakeBias = v; else {setSetupParameter(SETUP,s,v);refreshTyreSetup();}
+  if (s === 'bb') {brakeBias = v;SETUP.bb=v;} else {setSetupParameter(SETUP,s,v);refreshTyreSetup();}
   if(s==='tp'||PRESSURE_KEYS.includes(s)){for(const k of ['tp',...PRESSURE_KEYS]){const el=document.querySelector('[data-sl="'+k+'"]');if(el){el.value=SETUP[k];const label=$('apxV_'+k);if(label)label.textContent=SETUP[k]+el.dataset.u;}}}
   $('apxV_' + s).textContent = v + e.target.dataset.u;
+  if($('arSetupCompare'))$('arSetupCompare').innerHTML='';
   $('apxDerived').innerHTML = document.querySelector('.ar-engineering') ? setupIndicators(garageSetupState()) : apxDerived();
   apxFlaps(); cfgSave();
 });
@@ -10235,7 +10236,7 @@ window.__APEX_RUSH_VERSION__ = 'V6.1 Garage Atmosphere';
   if(page==='menu')h=paddockScreen({team:t,track:trk,teams:TEAM_DEF,laps:LAPS});
   if(page==='teams')h=teamsScreen({team:t,teams:TEAM_DEF,index:selectedTeam});
   if(page==='tracks')h=circuitsView();
-  if(page==='garage')h=garageScreen({team:t,track:trk,setup:garageSetupState(),compounds:COMP_N.map((name,i)=>({name,color:TYRE[i].col})),compound:tyreIdx,mode,laps:LAPS,qualiLabel:['Q1/Q2/Q3 · 8/6/5 min','Q1/Q2/Q3 · 5/4/3 min','Volta lançada'][qualiMode]});
+  if(page==='garage')h=garageScreen({team:t,track:trk,setup:garageSetupState(),compounds:COMP_N.map((name,i)=>({name,color:TYRE[i].col})),compound:tyreIdx,mode,laps:LAPS,qualiLabel:['Q1/Q2/Q3 · 8/6/5 min','Q1/Q2/Q3 · 5/4/3 min','Volta lançada'][qualiMode],engineering:engineeringView(mode)});
   $('apxPanel').innerHTML=h;
  };
  function selectTeam(i){selectedTeam=(i+TEAM_DEF.length)%TEAM_DEF.length;applyTeamToPlayer();cfgSave();apxRender();}
