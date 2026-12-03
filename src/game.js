@@ -7839,7 +7839,7 @@ const CAR_N = { f26: 'F1 2026', f1: 'F1 clássico', apex: 'Apex Rush', mclaren: 
 function cfgSave() {
   try {
     localStorage.setItem('apex_cfg', JSON.stringify({ team: selectedTeam, comp: tyreIdx, cam: camMode, diff: diffIdx, q: (perfAuto ? 2 : quality), wx: wet ? 1 : 0,
-      car: CAR_MODEL, v: 2, fw: SETUP.fw, rw: SETUP.rw, tp: SETUP.tp, bp: SETUP.bp, eb: SETUP.eb, dp: SETUP.dp, dc: SETUP.dc, bb: brakeBias, abs: wheelSt.abs, tc: wheelSt.tc, mute: audio.muted }));
+      car: CAR_MODEL, v: 2, fw: SETUP.fw, rw: SETUP.rw, tp: SETUP.tp, bp: SETUP.bp, eb: SETUP.eb, dp: SETUP.dp, dc: SETUP.dc, sf: SETUP.sf, sr: SETUP.sr, af: SETUP.af, ar: SETUP.ar, hf: SETUP.hf, hr: SETUP.hr, sc: SETUP.sc, se: SETUP.se, bb: brakeBias, abs: wheelSt.abs, tc: wheelSt.tc, mute: audio.muted }));
   } catch (e) {}
 }
 function cfgLoad() {
@@ -7852,7 +7852,7 @@ function cfgLoad() {
   if (c.q != null) setQuality(c.q);
   if (c.wx) applyWeather(true);
   CAR_MODEL='f26'; // V6.7: only the modular model, independent of old saves   // configs antigas não forçam o carro velho
-  ['fw', 'rw', 'tp', 'bp', 'eb', 'dp', 'dc'].forEach(k => { SETUP[k] = setupValue(k,c[k]); });
+  ['fw', 'rw', 'tp', 'bp', 'eb', 'dp', 'dc', 'sf', 'sr', 'af', 'ar', 'hf', 'hr', 'sc', 'se'].forEach(k => { SETUP[k] = setupValue(k,c[k]); });
   brakeBias = setupValue('bb',c.bb);
   if (c.abs != null) wheelSt.abs = c.abs;
   if (c.tc != null) wheelSt.tc = c.tc;
