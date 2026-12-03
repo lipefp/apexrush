@@ -1,3 +1,5 @@
+import {PRESETS,trackPreset,cleanName,encodeSetup,decodeSetup,readLibrary,writeLibrary} from './core/setup-library.js';
+import {weatherPanel,presetOptions,comparePanel} from './ui/screens/engineering.js';
 import {tyreSetupCalibration,tyreSetupFactors,tyreWearAt,tyreHeatAt} from "./physics/tyre-setup.js";
 import {QUALIFYING_FORMATS,QUALIFYING_BREAKS,createQualiLap,invalidateQualiLap,crossQualiLine,rankQuali,knockout,finalQualiOrder,storeQualiTime} from "./core/qualifying.js";
 import {suspensionCalibration,suspensionFactors,suspensionVisual,NEUTRAL_SUSPENSION} from './physics/suspension-setup.js';
@@ -8214,10 +8216,29 @@ function apxStart(mode) {
   if (wet) {                                     // largada na chuva: todo mundo de pneu de chuva
     const setC = (r, c) => { r.comp = c; syncCompoundVisualsForRacer(r); };
     ais.forEach((a, i) => setC(a, i % 2 ? 4 : 3));
-    if (!TYRE[player.comp].rain) { setC(player, 3); radio('Pista molhada: largamos de intermediário.'); }
+    if (!TYRE[player.comp].rain) radio('Pista molhada: você escolheu slicks. Considere intermediários ou pneus de chuva.');
   }
 }
 
+function applyEngineeringSetup(next){Object.assign(SETUP,normalizeSetup(next));brakeBias=SETUP.bb;refreshTyreSetup();apxFlaps();cfgSave();}
+let engineeringMode='race',engineeringStatus='';
+function engineeringView(mode){engineeringMode=mode;const model=getPreparedWeather(),wx=weatherView(model,mode);return {weather:wx,recommended:trackPreset(TRACKS[TRACK_IDX].n,mode,model.water>=.18),saved:readLibrary(localStorage).filter(x=>x.track===TRACKS[TRACK_IDX].n&&x.mode===mode),status:engineeringStatus};}
+function activeSetup(){return normalizeSetup({...SETUP,bb:brakeBias});}
+function engineeringPreset(id,mode,model){return id==='recommended'?trackPreset(TRACKS[TRACK_IDX].n,mode,model.water>=.18):PRESETS.find(p=>p.id===id);}
+function engineeringMessage(msg){engineeringStatus=msg;const el=$('arSetupStatus');if(el)el.textContent=msg;}
+function renderEngineering(msg,id){const top=$('apxPanel').scrollTop;engineeringStatus=msg;apxRender();$('apxPanel').scrollTop=top;if(id&&$('arSaved'))$('arSaved').value=id;}
+function canEditEngineering(){return state===ST.TITLE&&apx.screen==='garage'&&!apxNet.connected&&!apxNet.raceStarted;}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-setup-action]');if(!b||!canEditEngineering())return;const action=b.dataset.setupAction;try{const library=readLibrary(localStorage),track=TRACKS[TRACK_IDX].n,mode=engineeringMode,selected=library.find(x=>x.id===$('arSaved')?.value&&x.track===track&&x.mode===mode),name=cleanName($('arSetupName')?.value);const requireSaved=()=>{if(!selected)throw Error('Selecione um setup salvo.');return selected;};
+ if(action==='preset'){const p=engineeringPreset($('arPreset').value,mode,getPreparedWeather());if(!p)throw Error('Selecione um preset.');applyEngineeringSetup(p.setup);return renderEngineering('Aplicado: '+p.label);}
+ if(action==='import')return $('arSetupFile').click();
+ if(action==='export'){const text=encodeSetup(name||'Setup '+track,activeSetup());const url=URL.createObjectURL(new Blob([text],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='apex-rush-setup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);return engineeringMessage('Setup atual exportado.');}
+ if(action==='compare'){const r=requireSaved();$('arSetupCompare').innerHTML=comparePanel(activeSetup(),r,setupLabels);return;}
+ if(action==='load'){const r=requireSaved();applyEngineeringSetup(r.setup);return renderEngineering('Carregado: '+r.name,r.id);}
+ if(action==='save'||action==='duplicate'){if(library.length>=100)throw Error('Limite de 100 setups atingido.');const r=action==='duplicate'?requireSaved():null;if(!name&&!r)throw Error('Informe um nome.');const record={id:globalThis.crypto?.randomUUID?.()||Date.now()+'-'+Math.random(),name:cleanName(name||r.name+' (cópia)'),track,mode,setup:r?r.setup:activeSetup()};library.push(record);writeLibrary(localStorage,library);return renderEngineering('Setup salvo.',record.id);}
+ if(action==='rename'){const r=requireSaved();if(!name)throw Error('Informe o novo nome.');r.name=name;writeLibrary(localStorage,library);return renderEngineering('Setup renomeado.',r.id);}
+ if(action==='delete'){const r=requireSaved();if(!window.confirm('Excluir '+r.name+'?'))return;writeLibrary(localStorage,library.filter(x=>x.id!==r.id));return renderEngineering('Setup excluído.');}
+ }catch(err){engineeringMessage(err.message);}});
+document.addEventListener('change',async e=>{if(e.target.id!=='arSetupFile'||!canEditEngineering())return;const file=e.target.files?.[0];if(!file)return;try{if(file.size>12000)throw Error('Arquivo muito grande.');const track=TRACK_IDX,mode=engineeringMode,record=decodeSetup(await file.text());if(!canEditEngineering()||TRACK_IDX!==track||engineeringMode!==mode)return;applyEngineeringSetup(record.setup);renderEngineering('Importado: '+record.name+' · salve se desejar manter.');}catch(err){engineeringMessage(err.message);}finally{e.target.value='';}});
 function renderSettingsAction(t){const panel=$('apxPanel'),top=panel.scrollTop;const settings=apx.screen==='settings';const focused=document.activeElement===t;const key=t.dataset.seg?'seg':'tog',value=t.dataset[key],v=t.dataset.v;apxRender();if(settings){panel.scrollTop=top;if(focused){const next=[...panel.querySelectorAll('[data-'+key+']')].find(b=>b.dataset[key]===value&&(key==='tog'||b.dataset.v===v));next?.focus({preventScroll:true});}}}
 document.addEventListener('click', e => {
   const root = $('apx'); if (!root || root.classList.contains('hidden') || !root.contains(e.target)) return;
