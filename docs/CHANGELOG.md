@@ -4,7 +4,7 @@ Histórico técnico verificado, extraído do conteúdo real do README e dos
 registros de cada versão (sem reconstrução ou invenção). Ordem cronológica,
 da mais antiga para a mais recente.
 
-> Cobre V10.1 até V12.11. Versões anteriores (fase V5.x–V9.x) não têm
+> Cobre V10.1 até V12.12. Versões anteriores (fase V5.x–V9.x) não têm
 > snapshot disponível neste repositório para verificação linha a linha —
 > ver `docs/VERSION_HISTORY.md` para o relato do autor sobre essa fase.
 
@@ -147,6 +147,29 @@ O servidor de multiplayer existente não faz parte deste pacote. O Dockerfile n�
 - Sincronização autoritativa de multiplayer, validação de replay e ranking, testes de colisões e de 60 FPS em hardware real.
 
 Não considerar uma versão pública final sem testar essas áreas. O código legado permanece por compatibilidade; não foi substituído integralmente.
+
+---
+
+# Apex Rush V12.12 — Engineering Garage Alpha
+
+## Garagem
+- Base: V12.11 Tyre Setup Alpha. A calibração neutra e os 24 parâmetros anteriores permanecem; nenhum modelo 3D, resolução ou coeficiente de física foi alterado.
+- Seis presets gerais (equilibrado, velocidade máxima, alta carga, tração/frenagem, chuva, preservação dos pneus), pontos de partida não calibrados em pista.
+- Recomendação por circuito para os dez traçados existentes, com variantes por condição e sessão; aplica-se por confirmação no botão Aplicar, sem sobrescrever o setup ao navegar.
+- Controles agrupados em aerodinâmica, transmissão, freios, pressão coletiva, suspensão e pneus/geometria.
+- Biblioteca local de até 100 setups, filtrada por circuito e sessão: salvar, carregar, renomear, duplicar, excluir e comparar com o setup atual. Exportação/importação em JSON v1 com validação estrita dos 24 valores e limite de 12 KB; importar aplica, salvar é ação separada. Sem sincronização em nuvem.
+
+## Clima e classificação
+- Plano climático preparado antes de entrar na pista, reaproveitado ao iniciar a sessão; mudar o modo de clima invalida a preparação.
+- Previsão em 0/1/3/5/10 minutos e início estimado de Q2/Q3, com intensidade de chuva e água na pista — são projeções do modelo existente, não probabilidades estatísticas nem dados de temperatura, vento ou umidade.
+- Clima continua evoluindo nos intervalos de classificação sem avançar a física do carro; monitor compacto mostra previsão, tempos da etapa anterior e permite aplicar preset ou trocar pneus para quem não foi eliminado. Sem parque fechado nem limite de jogos de pneus simulado.
+- Escolha manual de pneus respeitada na largada offline molhada: o jogo avisa sobre slicks em vez de trocar automaticamente; a IA continua recebendo pneus adequados.
+- Protocolo online em 12.12; não misturar clientes de versões diferentes.
+
+## Testes
+- `npm test`: 33 scripts aprovados, incluindo 60 combinações de circuito/sessão/clima, seis presets, validação de importação, persistência, escape de HTML, projeção sem alterar estado e reaproveitamento do sorteio.
+- `python3 tests/online-server.py` e `node --check src/game.js`: aprovados.
+- Modelo de pista única: sem previsão de fim de semana completo, incerteza probabilística ou clima online sincronizado. No campeonato, a transição automática ainda reinicia o clima.
 
 ---
 

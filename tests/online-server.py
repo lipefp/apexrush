@@ -15,11 +15,11 @@ async def main():
     try:
         async with ClientSession() as c:
             async with c.get(base+'/healthz') as r: assert (await r.json())['rooms']==0
-            async with c.get(base+'/') as r: assert r.status==200 and 'V12.11' in await r.text()
+            async with c.get(base+'/') as r: assert r.status==200 and 'V12.12' in await r.text()
             async with c.get(base+'/src/net/sync.js') as r: assert r.status==200
             async with c.get(base+'/server/rooms.py') as r: assert r.status==404
             async def connect():return await c.ws_connect(base+'/ws')
-            async def join(w,create,code='',track=7,laps=3):await w.send_json(dict(type='join',version='12.11',create=create,room=code,name='Test <>&',track=track,laps=laps,team=1))
+            async def join(w,create,code='',track=7,laps=3):await w.send_json(dict(type='join',version='12.12',create=create,room=code,name='Test <>&',track=track,laps=laps,team=1))
             a,b,d=await connect(),await connect(),await connect()
             await a.send_json(dict(type='ping',sent=rooms.now()));assert 'serverAt' in await expect(a,'pong')
             await join(a,True);wa=await expect(a,'welcome');code=wa['room'];assert len(code)==8 and wa['slot']==0;await expect(a,'room_state')

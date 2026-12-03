@@ -5,15 +5,15 @@ anterior ao que está verificado em `docs/CHANGELOG.md`.
 
 **Importante sobre a numeração:** o último commit registrado no GitHub antes
 desta atualização foi a **V40 — Individual Tyre Wear**. Durante o
-desenvolvimento a numeração foi reorganizada, e a versão atual **V12.11 —
-Tyre Setup Alpha** é posterior à V40, não uma regressão. A mudança de
+desenvolvimento a numeração foi reorganizada, e a versão atual **V12.12 —
+Engineering Garage Alpha** é posterior à V40, não uma regressão. A mudança de
 esquema de versionamento reflete uma nova etapa do projeto (migração para
 Vite/ES Modules, assets externos, física em passo fixo), não uma perda de
 trabalho.
 
 ## O que é verificado vs. relatado
 
-- `docs/CHANGELOG.md` (V10.1 → V12.11): texto técnico original presente nos
+- `docs/CHANGELOG.md` (V10.1 → V12.12): texto técnico original presente nos
   READMEs de cada snapshot entregue, verbatim. Cada entrada já documenta o
   que mudou, o que foi testado e o que ficou pendente.
 - Este arquivo, para a fase V5.5 → V6.12 e V7.0 → V9.x: relato do autor
@@ -67,8 +67,10 @@ na V12.7 o multiplayer por salas, na V12.8 o setup do carro (asas por
 eixo, pressão máxima de freio, freio-motor), na V12.9 o diferencial em
 aceleração/desaceleração, na V12.10 a suspensão por eixo (molas,
 barras, altura nominal e amortecimento), na V12.10.1 a classificação em
-etapas (Q1/Q2/Q3, volta inválida, intervalos) e, na V12.11, as pressões
-frias individuais por pneu, cambagem e divergência/convergência.
+etapas (Q1/Q2/Q3, volta inválida, intervalos), na V12.11, as pressões
+frias individuais por pneu, cambagem e divergência/convergência e, na
+V12.12, a garagem de engenharia (presets, biblioteca local de setups e
+reaproveitamento do plano climático entre os intervalos de classificação).
 
 ## Evolução em números (relato do autor, não medição controlada)
 
@@ -83,11 +85,11 @@ frias individuais por pneu, cambagem e divergência/convergência.
 
 ## Estado atual
 
-**Versão:** V12.11 — Tyre Setup Alpha (03/12/2026). Produção
+**Versão:** V12.12 — Engineering Garage Alpha (03/12/2026). Produção
 segue na V12.7 até as entregas serem homologadas.
 **Multiplayer:** salas privadas, convite por link, 1×1, largada
 sincronizada, hospedado em `apexrush.duckdns.org` (Oracle Cloud + Caddy).
-Protocolo bumped para 12.11 — clientes nas versões anteriores precisam
+Protocolo bumped para 12.12 — clientes nas versões anteriores precisam
 recarregar.
 **Setup:** asas por eixo (aero independente), quatro pressões frias
 independentes, cambagem e divergência/convergência por eixo, balanço e
@@ -99,10 +101,15 @@ amortecimento) — vinte e quatro parâmetros validados em
 **Classificação:** Q1/Q2/Q3 com eliminação 12→8→6, volta inválida por
 limites de pista/pit lane, bandeirada com limite de retorno, intervalos
 entre etapas — `src/core/qualifying.js`.
+**Garagem:** seis presets gerais, recomendação por circuito, biblioteca
+local de até 100 setups (salvar/carregar/renomear/duplicar/excluir/
+comparar, exportação e importação em JSON validado), plano climático
+preparado antes da sessão e reaproveitado, controles acessíveis durante
+os intervalos de classificação — `src/core/setup-library.js`,
+`src/ui/screens/engineering.js`.
 **Pendente:** validação autoritativa do setup no servidor, colisão entre
 jogadores online, classificação centralizada no servidor, reconexão
-automática, sincronização completa de danos, anticheat, presets por
-circuito.
+automática, sincronização completa de danos, anticheat.
 
 ## Roadmap
 
@@ -116,7 +123,7 @@ Ver `docs/SPRINT-2026-12-02-a-09.md` para o planejamento diário até
 | V12.10 | Suspension — molas, barras, altura, zebras e contato | Publicado e testado |
 | V12.10.1 | Qualifying — Q1/Q2/Q3, volta inválida, intervalos | Publicado e testado |
 | V12.11 | Tyre Setup — pressões individuais, cambagem, divergência | Publicado e testado |
-| V12.12 | Garage — presets, salvar por circuito, exportar/importar | Planejado |
+| V12.12 | Garage — presets, salvar por circuito, exportar/importar | Publicado e testado |
 | V12.13 | Online Stability — regras de setup na sala, reconexão | Planejado |
 | V12.14 | RC — regressão, benchmark NUC, corrida 1×1, rollback | Planejado |
 | V13.0 | Primeira Beta (candidata, condicionada aos critérios de aceite) | Planejado |
