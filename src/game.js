@@ -7825,7 +7825,7 @@ const CAR_N = { f26: 'F1 2026', f1: 'F1 clássico', apex: 'Apex Rush', mclaren: 
 function cfgSave() {
   try {
     localStorage.setItem('apex_cfg', JSON.stringify({ team: selectedTeam, comp: tyreIdx, cam: camMode, diff: diffIdx, q: (perfAuto ? 2 : quality), wx: wet ? 1 : 0,
-      car: CAR_MODEL, v: 2, fw: SETUP.fw, rw: SETUP.rw, tp: SETUP.tp, bp: SETUP.bp, eb: SETUP.eb, bb: brakeBias, abs: wheelSt.abs, tc: wheelSt.tc, mute: audio.muted }));
+      car: CAR_MODEL, v: 2, fw: SETUP.fw, rw: SETUP.rw, tp: SETUP.tp, bp: SETUP.bp, eb: SETUP.eb, dp: SETUP.dp, dc: SETUP.dc, bb: brakeBias, abs: wheelSt.abs, tc: wheelSt.tc, mute: audio.muted }));
   } catch (e) {}
 }
 function cfgLoad() {
@@ -7838,7 +7838,7 @@ function cfgLoad() {
   if (c.q != null) setQuality(c.q);
   if (c.wx) applyWeather(true);
   CAR_MODEL='f26'; // V6.7: only the modular model, independent of old saves   // configs antigas não forçam o carro velho
-  ['fw', 'rw', 'tp', 'bp', 'eb'].forEach(k => { SETUP[k] = setupValue(k,c[k]); });
+  ['fw', 'rw', 'tp', 'bp', 'eb', 'dp', 'dc'].forEach(k => { SETUP[k] = setupValue(k,c[k]); });
   brakeBias = setupValue('bb',c.bb);
   if (c.abs != null) wheelSt.abs = c.abs;
   if (c.tc != null) wheelSt.tc = c.tc;
@@ -7991,7 +7991,7 @@ function apxRender() {
         </div>
         <div class="h2" style="font-size:20px">Setup aerodinâmico e mecânico</div>
         <div class="panel">
-          ${[['fw', 'Asa dianteira', 1, 11, SETUP.fw, ''], ['rw', 'Asa traseira', 1, 11, SETUP.rw, ''], ['tp', 'Pressão dos pneus', 19, 26, SETUP.tp, ' psi'], ['bb', 'Balanço de freio', 45, 60, brakeBias, '% diant.']]
+          ${[['fw', 'Asa dianteira', 1, 11, SETUP.fw, ''], ['rw', 'Asa traseira', 1, 11, SETUP.rw, ''], ['tp', 'Pressão dos pneus', 19, 26, SETUP.tp, ' psi'], ['bb', 'Balanço de freio', 45, 60, brakeBias, '% diant.'], ['bp','Pressão máxima de freio',70,100,SETUP.bp,'%'], ['eb','Freio-motor',1,10,SETUP.eb,''], ['dp','Diferencial em aceleração',10,100,SETUP.dp,'%'], ['dc','Diferencial em desaceleração',10,100,SETUP.dc,'%']]
             .map(([k, l, a, b, v, u]) => `<div><div class="srow"><span>${l}</span><b id="apxV_${k}">${v}${u}</b></div><input type="range" data-sl="${k}" data-u="${u}" min="${a}" max="${b}" value="${v}"></div>`).join('')}
           <div><div class="srow"><span>Composto</span></div><div class="seg full">${COMP_N.map((n, i) => `<button data-seg="comp" data-v="${i}" class="${i === tyreIdx ? 'on' : ''}"><i class="dot" style="background:${TYRE[i].col}"></i>${n}</button>`).join('')}</div></div>
         </div>
