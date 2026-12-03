@@ -417,3 +417,6 @@
 
 
 #pitServicePhase{font-size:11px;letter-spacing:.12em;color:#f7a36a;font-weight:700;line-height:1.35;margin:4px 0;}
+
+#qualiSkip{pointer-events:auto;color:#fff;background:#343044;border:1px solid #9184d9;border-radius:3px;padding:5px 9px;font:inherit;font-size:11px;cursor:pointer}
+#qualiSkip[hidden]{display:none!important}

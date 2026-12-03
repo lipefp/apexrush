@@ -2531,6 +2531,7 @@ function raceResultTime(r) { return (Number(r && r.finishTime) || 0) + (Number(r
 function standings() {
   const list = racers.slice();
   if (networkOpponent && networkOpponent.online && networkOpponent.hasSnapshot) list.push(networkOpponent);
+  if(QUALI.active){const order=rankQuali(list.filter(r=>!QUALI.eliminated.has(r.name)).map(r=>r.name),QUALI.sess);const names=finalQualiOrder(order,QUALI.rounds);return list.sort((a,b)=>names.indexOf(a.name)-names.indexOf(b.name));}
   if(window.__apxPitSession && window.__apxPitSession.kind!=='race') {
     const time=r=>r===player?bestLap:(Number.isFinite(r._v66Best)?r._v66Best:Infinity);
     return list.sort((a,b)=>(time(a)-time(b))||0);
@@ -3329,7 +3330,7 @@ function simulate(dt) {
       let g = pl.s - a.s; if (g < 0) g += L;
       if (a.dist - pl.dist > L - 60 && g < 45) radio('Bandeira azul: deixe ' + a.name + ' passar.', 'blue', 12);
     }
-    if (clock > 3) {
+    if (clock > 3 && !QUALI.active && raceMode==='race') {
       const pos = standings().indexOf(pl) + 1;
       if (pos < lastPos) radio('Boa! Ganhou posição, você é P' + pos + '.', 'pos', 4);
       else if (pos > lastPos) radio('Perdeu posição. Agora P' + pos + '.', 'pos', 4);
@@ -3385,16 +3386,18 @@ function gearInfo() {
 function updateHUD() {
   const st = standings(), pos = player.finished ? finalPos : st.indexOf(player) + 1;
   setText('hPos', 'pos', pos + 'º');
-  setText('hLap', 'lap', clamp(player.lap, 1, LAPS) + '/' + LAPS);
-  setText('hTime', 'time', fmtTime(raceTime));
+  setText('hLap', 'lap', QUALI.active?qName():window.__apxPitSession?.kind==='practice'?String(player.lap):clamp(player.lap, 1, LAPS) + '/' + LAPS);
+  setText('hTime', 'time', fmtTime(QUALI.active?(QUALI.laps.get(player.name)?.start!=null?clock-QUALI.laps.get(player.name).start:Infinity):raceTime));
   setText('hBest', 'best', fmtTime(bestLap));
 
   // ── Delta vs melhor volta ──
   const deltaEl = $('hDelta');
   if (deltaEl) {
-    if (bestLap > 0 && player.lap > 1 && player.lapT > 0) {
-      const fraction = player.dist / (N - 1);
-      const projected = player.lapT / Math.max(fraction, 0.01);
+    const ql=QUALI.active?QUALI.laps.get(player.name):null;
+    const lapElapsed=QUALI.active?(ql?.start!=null&&!ql.invalid?clock-ql.start:0):raceTime-lapStart;
+    const fraction=QUALI.active?(ql?.start!=null?(player.dist-ql.dist)/L:0):player.s/L;
+    if (Number.isFinite(bestLap)&&bestLap>0&&lapElapsed>0&&fraction>.05&&fraction<1.05) {
+      const projected = lapElapsed / Math.max(fraction, 0.01);
       const d = projected - bestLap;
       const sign = d < 0 ? '-' : '+';
       const ad = Math.abs(d);
@@ -3508,7 +3511,8 @@ function renderTower() {
   st.forEach((r, k) => {
     let g;
     const session=window.__apxPitSession;
-    if (session && session.kind!=='race') {
+    if(QUALI.active){const time=QUALI.sess[r.name];g=QUALI.eliminated.has(r.name)?'ELIM':Number.isFinite(time)?fmtTime(time):r.inBox||r.pitting?'BOX':'--';}
+    else if (session && session.kind!=='race') {
       const time=r===player?bestLap:r._v66Best;
       g=r.inBox||r.pitting||r.pitT>0?'BOX':Number.isFinite(time)?fmtTime(time):'--';
     } else if (r.finished) g = 'FIM';
@@ -6063,9 +6067,10 @@ function drawApexScreen(car,force=false) {
   const tyreTemp = tyreTemps.length
     ? Math.round(tyreTemps.reduce((sum, value) => sum + (Number(value) || 0), 0) / tyreTemps.length)
     : Math.round((Number(player.tyreTemp) || 0) * 100);
-  const lapText = `${clamp(player.lap || 1, 1, LAPS)}/${LAPS}`;
+  const lapText = QUALI.active?qName():`${clamp(player.lap || 1, 1, LAPS)}/${LAPS}`;
   // The wheel clock displays tenths; full-precision timing stays on the main HUD.
-  const timeText = fmtTime(Math.floor(raceTime*10)/10).slice(0,-2);
+  const lcdTime=QUALI.active?(QUALI.laps.get(player.name)?.start!=null?clock-QUALI.laps.get(player.name).start:Infinity):raceTime;
+  const timeText = Number.isFinite(lcdTime)?fmtTime(Math.floor(lcdTime*10)/10).slice(0,-2):'--';
   if(!lcdCache.changed(a.tex,[gi.g,Math.round((Number(gi.fr)||0)*12),pos,speed,ers,wear,tyre.l,tyre.col,brake,bias,mapName,tyreTemp,lapText,timeText,started,player.drs,player.drsZone,player.drsElig,wheelSt.boost,player.boost,wheelSt.abs,wheelSt.tc,wheelSt.tyreT>clock,wheelSt.radioT>clock,wheelSt.box,engineMap],force))return;
 
   const roundBox = (px, py, pw, ph, radius, fill, stroke) => {
@@ -7963,14 +7968,14 @@ function apxDerived() {
 }
 function apxSnapshot(kind='race') {
   const st=standings(), timed=kind!=='race';
-  apx.res=sessionSnapshot({kind,track:TRACKS[TRACK_IDX].n,drivers:st.map(r=>({name:r.name,color:r.color,finished:r.finished,total:r.finished?raceResultTime(r):null,penalty:r.timePenalty||0,best:kind==='quali'?(QUALI.times[r.name]??Infinity):r===player?bestLap:(r._v66Best??Infinity)})),best:kind==='quali'?(QUALI.times[player.name]??Infinity):bestLap,sectors:secBest,record:trackRecord(TRACK_IDX),points:CH_PTS,order:kind==='quali'?(QUALI_NEXT_GRID||[]):[],total:timed?raceTime:raceResultTime(player),laps:Math.max(0,player.lap-(timed?1:0)),champ:!!apx.champBack});
+  apx.res=sessionSnapshot({kind,track:TRACKS[TRACK_IDX].n,drivers:st.map(r=>({name:r.name,color:r.color,finished:r.finished,total:r.finished?raceResultTime(r):null,penalty:r.timePenalty||0,best:kind==='quali'?(QUALI.finalTimes[r.name]??Infinity):r===player?bestLap:(r._v66Best??Infinity)})),best:kind==='quali'?(QUALI.times[player.name]??Infinity):bestLap,sectors:kind==='quali'?QUALI.playerSectors:secBest,record:trackRecord(TRACK_IDX),points:CH_PTS,order:kind==='quali'?(QUALI_NEXT_GRID||[]):[],rounds:kind==='quali'?QUALI.rounds:[],total:timed?raceTime:raceResultTime(player),laps:kind==='quali'?QUALI.playerAttempts:Math.max(0,player.lap-(timed?1:0)),champ:!!apx.champBack});
   return apx.res;
 }
 function settingsView(){
  const seg=(id,label,options,value)=>({id,label,options,value}),toggle=(id,label,value)=>({id,label,value});
  return settingsScreen({groups:[
  {title:'Gráficos',items:[seg('q','Qualidade gráfica',['Leve','Alta','Auto FPS'],perfAuto?2:quality),seg('tod','Horário',['Dia','Tarde','Noite','Variável'],['day','sunset','night','var'].indexOf(todMode))]},
- {title:'Gameplay',items:[seg('diff','Dificuldade',['Fácil','Normal','Difícil'],diffIdx),seg('qmode','Classificação',['Completa','Curta','Volta lançada'],qualiMode),seg('wx','Clima',['Seco','Chuva','Variável'],wxMode)]},
+ {title:'Gameplay',items:[seg('diff','Dificuldade',['Fácil','Normal','Difícil'],diffIdx),seg('qmode','Classificação',['Q1/Q2/Q3 (8/6/5 min)','Q1/Q2/Q3 (5/4/3 min)','Volta lançada'],qualiMode),seg('wx','Clima',['Seco','Chuva','Variável'],wxMode)]},
  {title:'Assistências',items:[seg('rline','Linha de referência',['Desligada','Só freadas','Completa'],rlineMode),seg('assist','Assistência',['Desligada','Direção','Direção e freio'],steerAssist),toggle('abs','ABS',wheelSt.abs),toggle('tc','Controle de tração',wheelSt.tc)]},
  {title:'Câmeras e áudio',items:[seg('cam','Câmera da corrida',['Perseguição','T-Cam','Cockpit'],camMode),toggle('snd','Som',!audio.muted)]},
  {title:'HUD e legibilidade',items:[seg('hudsize','Tamanho',['Pequeno','Médio','Grande'],hudCfg.size),seg('hudop','Transparência',['Sólido','Translúcido','Discreto'],hudCfg.op),...HUD_EL.map(([id,n])=>toggle('hud:'+id,n,!hudCfg.off[id]))],actions:[['hudedit','Posicionar painéis'],['hudreset','Restaurar HUD']]},
@@ -10080,7 +10085,7 @@ window.__APEX_RUSH_VERSION__ = 'V6.1 Garage Atmosphere';
  const meta=document.createElement('div');meta.id='v6BroadcastMeta';root.appendChild(meta);
  const pitBtn=document.createElement('button');pitBtn.id='v6PitReturn';pitBtn.className='hidden';pitBtn.textContent='ENCERRAR NO BOX';document.body.appendChild(pitBtn);
  function requestBox(){const q=window.__apxPitSession;if(!q)return;q.endRequested=true;pitBtn.classList.add('request');pitBtn.textContent='BOX SOLICITADO';radio('Retorne ao box da sua equipe e pare na marca de parada.','info',6);showMsg('RETORNE AO BOX',2.5);}
- pitBtn.addEventListener('click',requestBox);
+ pitBtn.addEventListener('click',requestBox);$('qualiSkip')?.addEventListener('click',()=>{if(QUALI.active&&QUALI.phase==='break')QUALI.breakLeft=0;});
  const showScene=new THREE.Scene();showScene.background=new THREE.Color(0x14191d);showScene.fog=new THREE.Fog(0x14191d,38,105);showScene.environment=dayEnvironment?.texture||proceduralEnvironment;
  const sc=new THREE.PerspectiveCamera(40,innerWidth/innerHeight,.04,140);
  const m=(c,r=.65,metal=.1)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:metal});
@@ -10202,7 +10207,7 @@ window.__APEX_RUSH_VERSION__ = 'V6.1 Garage Atmosphere';
   if(page==='menu')h=paddockScreen({team:t,track:trk,teams:TEAM_DEF,laps:LAPS});
   if(page==='teams')h=teamsScreen({team:t,teams:TEAM_DEF,index:selectedTeam});
   if(page==='tracks')h=circuitsView();
-  if(page==='garage')h=garageScreen({team:t,track:trk,setup:garageSetupState(),compounds:COMP_N.map((name,i)=>({name,color:TYRE[i].col})),compound:tyreIdx,mode,laps:LAPS,qualiLabel:['Completa','Curta','Volta lançada'][qualiMode]});
+  if(page==='garage')h=garageScreen({team:t,track:trk,setup:garageSetupState(),compounds:COMP_N.map((name,i)=>({name,color:TYRE[i].col})),compound:tyreIdx,mode,laps:LAPS,qualiLabel:['Q1/Q2/Q3 · 8/6/5 min','Q1/Q2/Q3 · 5/4/3 min','Volta lançada'][qualiMode]});
   $('apxPanel').innerHTML=h;
  };
  function selectTeam(i){selectedTeam=(i+TEAM_DEF.length)%TEAM_DEF.length;applyTeamToPlayer();cfgSave();apxRender();}
@@ -10255,7 +10260,7 @@ window.__APEX_RUSH_VERSION__ = 'V6.1 Garage Atmosphere';
  const seconds=t=>Number.isFinite(t)?t.toFixed(2)+' s':'sem referência';
  const questions=[
  ['tyres','Como estão meus pneus?',()=>{const w=tireWear4.map(pct),t=tireTemp4.map(x=>Math.round(x));return TYRE[player.comp].n+' · desgaste DE/DD/TE/TD: '+w.join('/ ')+'%. Temperaturas: '+t.join('/ ')+'°C. '+(Math.max(...w)>65?'Pense em parar.':Math.max(...t)>110?'Reduza a derrapagem para resfriar.':'Continue monitorando.');}],
- ['pace','Qual é meu ritmo?',()=>{const st=standings();const leader=st[0];const best=leader===player?bestLap:leader?._v66Best;return 'Sua melhor volta: '+fmtTime(bestLap)+'. '+(raceMode!=='race'&&Number.isFinite(best)&&Number.isFinite(bestLap)?'Diferença para referência: '+seconds(bestLap-best)+'. ':'')+'Volta atual: '+fmtTime(player.lapT||0)+'.';}],
+ ['pace','Qual é meu ritmo?',()=>{const st=standings();const leader=st[0];const best=leader===player?bestLap:leader?._v66Best;return 'Sua melhor volta: '+fmtTime(bestLap)+'. '+(raceMode!=='race'&&Number.isFinite(best)&&Number.isFinite(bestLap)?'Diferença para referência: '+seconds(bestLap-best)+'. ':'')+'Volta atual: '+fmtTime(QUALI.active?(QUALI.laps.get(player.name)?.start!=null?clock-QUALI.laps.get(player.name).start:Infinity):raceTime-lapStart)+'.';}],
  ['ahead','Qual a diferença para o carro da frente?',()=>{if(raceMode!=='race')return 'Em treino/classificação, a posição é por tempo de volta. Consulte o ritmo.';const st=standings(),i=st.indexOf(player);if(i<=0)return 'Você está na liderança.';const a=st[i-1];return a.name+' · aproximadamente '+seconds(Math.max(0,a.dist-player.dist)/Math.max(15,Math.abs(player.vf||0),a.v||0))+'.';}],
  ['behind','Qual a diferença para o carro de trás?',()=>{if(raceMode!=='race')return 'Não há disputa de posição nesta sessão.';const st=standings(),i=st.indexOf(player),a=st[i+1];return a?a.name+' · aproximadamente '+seconds(Math.max(0,player.dist-a.dist)/Math.max(15,Math.abs(player.vf||0),a.v||0))+'.':'Não há adversário atrás na classificação.';}],
  ['damage','Tenho danos no carro?',()=>v610Diagnosis(player)],
