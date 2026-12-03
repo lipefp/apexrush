@@ -3686,6 +3686,7 @@ function updateV10MechanicalRide(car, r, dt, throttle, brake, steer, centerH, sl
   const simDt = Math.min(Math.max(dt, 0), 1 / 30);
   const steps = Math.max(1, Math.ceil(simDt / (1 / 120)));
   const step = simDt / steps;
+  const rideSetup=r===player?suspensionCalibration(SETUP):NEUTRAL_SUSPENSION;
   for (const w of rig.wheels) {
     const p = w.point;
     // Faixa lateral acompanha o composto selecionado e perde intensidade conforme o pneu gasta.
@@ -3718,10 +3719,11 @@ function updateV10MechanicalRide(car, r, dt, throttle, brake, steer, centerH, sl
     const kerbBump = onKerb ? Math.sin(clock * 30 + (p.front ? 0 : 1.1)) * 0.018 : 0;
     const pitchLoad = p.front ? (brake * 0.022 - throttle * 0.009) : (-brake * 0.010 + throttle * 0.005);
     const rollLoad = -lateralG * Math.sign(p.x) * 0.008;
-    const target = clamp(residual + kerbBump - pitchLoad + rollLoad, -0.075, 0.075);
+    const ride=suspensionVisual(rideSetup,p.front,true);
+    const target = clamp(residual + kerbBump - pitchLoad*ride.pitch + rollLoad*ride.roll, -0.075, 0.075);
     for (let n = 0; n < steps; n++) {
-      w.velocity += (target - w.offset) * 62 * step;
-      w.velocity *= Math.exp(-20 * step);
+      w.velocity += (target - w.offset) * 62 * ride.spring * step;
+      w.velocity *= Math.exp(-20 * suspensionVisual(rideSetup,p.front,target>w.offset).damping * step);
       w.offset = clamp(w.offset + w.velocity * step, -0.09, 0.09);
     }
     const localOffset = w.offset / scaleY;
@@ -3896,6 +3898,7 @@ function animateCar(car, dt, speed, moving, flapOpen) {
 }
 
 function updateCarRide(car, r, dt, throttle, brake, steer) {
+  const rideSetup=r===player?suspensionCalibration(SETUP):NEUTRAL_SUSPENSION;
   const h = r.h || 0, ch = Math.cos(h), sh = Math.sin(h);
   const centerH = groundH(r.x, r.z), slope = slopeAt(r.x, r.z, h);
   const speed = Math.abs(r.vf !== undefined ? r.vf : (r.v || 0));
@@ -3936,15 +3939,16 @@ function updateCarRide(car, r, dt, throttle, brake, steer) {
       : (-brakeTransferVisual * 0.008 + clamp(Number(throttle) || 0, 0, 1) * 0.006);
     const rollLoad = -lateralG * Math.sign(w.x) * 0.008;
     const baseY = Number.isFinite(w.baseY) ? w.baseY : 0.345;
-    const targetY = clamp(baseY + residual + kerbBump + pitchLoad + rollLoad, baseY - 0.075, baseY + 0.075);
-    const springK = 52, damperC = 13.5;
+    const ride=suspensionVisual(rideSetup,w.front,true);
+    const targetY = clamp(baseY + residual + kerbBump + pitchLoad*ride.pitch + rollLoad*ride.roll, baseY - 0.075, baseY + 0.075);
+    const springK = 52*ride.spring;
     // Subpassos mantêm a mola estável quando há queda momentânea de FPS.
     const rideDt = Math.min(Math.max(dt, 0), 1 / 30);
     const rideSteps = Math.max(1, Math.ceil(rideDt / (1 / 120)));
     const rideStep = rideDt / rideSteps;
     for (let rs = 0; rs < rideSteps; rs++) {
       w.velocityY = (w.velocityY || 0) + (targetY - w.currentY) * springK * rideStep;
-      w.velocityY *= Math.exp(-damperC * rideStep);
+      w.velocityY *= Math.exp(-13.5 * suspensionVisual(rideSetup,w.front,targetY>w.currentY).damping * rideStep);
       w.currentY = clamp(w.currentY + w.velocityY * rideStep, baseY - 0.08, baseY + 0.08);
     }
     w.pivot.position.y = w.currentY;
@@ -3988,8 +3992,8 @@ function updateCarRide(car, r, dt, throttle, brake, steer) {
     // em 2–3 graus fazia as extremidades atravessarem a pista.
     const pitchLimit = car._apxModularWheels ? 0.012 : 0.045;
     const rollLimit = car._apxModularWheels ? 0.012 : 0.045;
-    body.rotation.x = base.rx + clamp(brakeTransferVisual * 0.022 - (throttle || 0) * 0.010 - suspensionPitch * 0.22, -Math.min(0.035, pitchLimit), pitchLimit);
-    body.rotation.z = base.rz + clamp(-lateralG * 0.012 + suspensionRoll, -rollLimit, rollLimit);
+    body.rotation.x = base.rx + clamp((brakeTransferVisual * 0.022 - (throttle || 0) * 0.010) * (1-.175*(rideSetup.frontSpring+rideSetup.rearSpring)) - suspensionPitch * 0.22, -Math.min(0.035, pitchLimit), pitchLimit);
+    body.rotation.z = base.rz + clamp(-lateralG * 0.012 * (1-.15*(rideSetup.frontBar+rideSetup.rearBar)) + suspensionRoll, -rollLimit, rollLimit);
     body.position.set(base.x, base.y + heave + kerbPulse, base.z);
 
     // As peças de suspensão do GLB acompanham a média real de curso de cada eixo.
