@@ -24,6 +24,15 @@ def clean_snapshot(p):
     if any(type(p.get(k)) is not bool for k in ('hb','drs','finished')): return None
     return {k:p[k] for k in (*bounds,'hb','drs','finished')}
 
+def clean_setup(value):
+    if not isinstance(value,dict) or set(value)!=set(SETUP): return None
+    if any(not number(value[k],r['min'],r['max']) for k,r in SETUP.items()): return None
+    # Accept only the same slider increments as the client, with float tolerance.
+    if any(abs(value[k]/r.get('step',1)-round(value[k]/r.get('step',1)))>1e-6 for k,r in SETUP.items()): return None
+    result=dict(value)
+    result['tp']=math.floor(sum(result[k] for k in ('pfl','pfr','prl','prr'))/4+.5)
+    return result
+
 class Hub:
     def __init__(self): self.rooms={}; self.sockets=set()
     async def send(self,ws,msg):
@@ -34,7 +43,7 @@ class Hub:
     async def broadcast(self,r,msg,skip=None):
         await asyncio.gather(*(self.send(w,msg) for w in list(r['players']) if w is not skip))
     async def state(self,r):
-        await self.broadcast(r,{'type':'room_state','room':r['code'],'track':r['track'],'laps':r['laps'],'phase':r['phase'],'players':[dict(p['info'],ready=p['ready']) for p in r['players'].values()]})
+        await self.broadcast(r,{'type':'room_state','room':r['code'],'track':r['track'],'laps':r['laps'],'phase':r['phase'],'category':'formula','trackId':TRACK_IDS[r['track']],'setupMode':r['setupMode'],'players':[dict(p['info'],ready=p['ready']) for p in r['players'].values()]})
     async def leave(self,r,ws):
         if not r or ws not in r['players']: return
         r['players'].pop(ws)
@@ -70,29 +79,36 @@ class Hub:
                     await self.send(ws,{'type':'pong','sent':m['sent'],'serverAt':now()});continue
                 if kind=='join' and r is None:
                     if m.get('version')!=VERSION: await error('Versao de rede incompatível. Use V12.13.');break
-                    track=m.get('track');laps=m.get('laps');name=m.get('name')
-                    if not integer(track,0,len(TRACKS)-1) or not integer(laps,1,10) or laps!=TRACKS[track] or not isinstance(name,str): await error('Configuração inválida.');break
+                    track=m.get('track');laps=m.get('laps');name=m.get('name');setup=clean_setup(m.get('setup'))
+                    if m.get('category')!='formula' or setup is None: await error('Categoria ou setup inválido.');break
+                    if not integer(track,0,len(TRACKS)-1) or not integer(laps,1,10) or laps!=TRACKS[track] or m.get('trackId')!=TRACK_IDS[track] or not isinstance(name,str): await error('Configuração inválida.');break
                     name=''.join(c for c in name if c.isprintable() and c not in '<>&\"\'').strip()[:24] or 'Piloto'
                     if m.get('create') is True:
+                        mode=m.get('setupMode')
+                        if mode not in ('free','fixed'): await error('Regra de setup inválida.');break
                         if len(self.rooms)>=64: await error('Limite de salas atingido.');break
                         code=''.join(secrets.choice(string.ascii_uppercase+string.digits) for _ in range(8))
                         while code in self.rooms: code=''.join(secrets.choice(string.ascii_uppercase+string.digits) for _ in range(8))
-                        r={'code':code,'track':track,'laps':laps,'players':{},'phase':'lobby','startAt':0};self.rooms[code]=r
+                        r={'code':code,'track':track,'laps':laps,'players':{},'phase':'lobby','startAt':0,'setupMode':mode,'revision':0};self.rooms[code]=r
                     else:
                         code=m.get('room');r=self.rooms.get(code) if isinstance(code,str) else None
                         if not r: await error('Sala não encontrada.');break
                         if len(r['players'])>=2 or r['phase']!='lobby': await error('Sala cheia ou corrida em andamento.');break
                         if (track,laps)!=(r['track'],r['laps']): await error('Circuito diferente. Abra o link de convite da sala.');break
-                    slot=len(r['players']);p={'info':{'id':secrets.token_hex(8),'name':name,'role':'host' if slot==0 else 'guest','slot':slot,'color':COLORS[slot],'team':m.get('team') if integer(m.get('team'),0,5) else slot},'ready':False,'finished':False};r['players'][ws]=p
+                    slot=len(r['players']);p={'info':{'id':secrets.token_hex(8),'name':name,'role':'host' if slot==0 else 'guest','slot':slot,'color':COLORS[slot],'team':m.get('team') if integer(m.get('team'),0,5) else slot},'ready':False,'finished':False,'setup':setup,'snapshot':None,'result':None};r['players'][ws]=p
                     await self.send(ws,{'type':'welcome',**p['info'],'room':r['code'],'serverAt':now()});await self.state(r);continue
                 if not r or ws not in r['players']: continue
                 p=r['players'][ws]
                 if kind=='leave': break
                 if kind=='ready' and r['phase']=='lobby' and type(m.get('ready')) is bool:
+                    if m['ready']:
+                        setup=clean_setup(m.get('setup'))
+                        if setup is None or not integer(m.get('team'),0,5): await error('Setup ou equipe inválidos.');continue
+                        p['setup']=setup;p['info']['team']=m['team']
                     p['ready']=m['ready']
                     if len(r['players'])==2 and all(v['ready'] for v in r['players'].values()):
                         r['phase']='race';r['startAt']=now()+5500
-                        await self.state(r);await self.broadcast(r,{'type':'race_start','startAt':r['startAt'],'serverAt':now(),'track':r['track'],'laps':r['laps']})
+                        await self.state(r);await self.broadcast(r,{'type':'race_start','startAt':r['startAt'],'serverAt':now(),'track':r['track'],'laps':r['laps'],'setupMode':r['setupMode'],'setups':{v['info']['id']:NEUTRAL_SETUP if r['setupMode']=='fixed' else v['setup'] for v in r['players'].values()}})
                     else: await self.state(r)
                 elif kind=='snapshot' and r['phase']=='race' and t-last_snapshot>=.035:
                     snap=clean_snapshot(m.get('player'))

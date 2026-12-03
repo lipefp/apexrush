@@ -4725,6 +4725,7 @@ function garageRefresh() {
   apxFlaps();
 }
 ['gFw', 'gRw', 'gTp', 'gBb'].forEach(id => $(id).addEventListener('input', () => {
+  if(apxNet.connected||apxNet.raceStarted)return;
   SETUP.fw = +$('gFw').value; SETUP.rw = +$('gRw').value; if(id==='gTp')setSetupParameter(SETUP,'tp',+$('gTp').value); refreshTyreSetup(); brakeBias = +$('gBb').value;
   garageRefresh();
 }));
@@ -6709,6 +6710,7 @@ window.addEventListener('keydown', e => {
   if (e.code === 'Digit1') { engineMap = 1; showMsg('MGU-K: ECO', 1.5); }
   if (e.code === 'Digit2') { engineMap = 2; showMsg('MGU-K: STD', 1.5); }
   if (e.code === 'Digit3') { engineMap = 3; showMsg('MGU-K: PUSH', 1.5); }
+  if(apxNet.raceStarted&&apxNet.setupMode==='fixed'&&['BracketLeft','BracketRight'].includes(e.code)){showMsg('SETUP FIXO · BALANÇO BLOQUEADO',1);return;}
   if (e.code === 'BracketLeft')  { brakeBias = Math.max(45, brakeBias - 1); showMsg('BRAKE BIAS: ' + brakeBias + '% DF', 1); }
   if (e.code === 'BracketRight') { brakeBias = Math.min(60, brakeBias + 1); showMsg('BRAKE BIAS: ' + brakeBias + '% DF', 1); }
 });
@@ -7850,7 +7852,7 @@ const CAR_N = { f26: 'F1 2026', f1: 'F1 clássico', apex: 'Apex Rush', mclaren: 
 function cfgSave() {
   try {
     localStorage.setItem('apex_cfg', JSON.stringify({ team: selectedTeam, comp: tyreIdx, cam: camMode, diff: diffIdx, q: (perfAuto ? 2 : quality), wx: wet ? 1 : 0,
-      car: CAR_MODEL, v: 3, ...SETUP, bb: brakeBias, abs: wheelSt.abs, tc: wheelSt.tc, mute: audio.muted }));
+      car: CAR_MODEL, v: 3, ...(apxNet.priorSetup||SETUP), bb: apxNet.priorSetup?.bb??brakeBias, abs: wheelSt.abs, tc: wheelSt.tc, mute: audio.muted }));
   } catch (e) {}
 }
 function cfgLoad() {
@@ -8271,7 +8273,7 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('input', e => {
   const s = e.target.dataset && e.target.dataset.sl; if (!s) return;
-  if (!Object.hasOwn(SETUP_SCHEMA,s)) return;
+  if (!Object.hasOwn(SETUP_SCHEMA,s)||apxNet.connected||apxNet.raceStarted) return;
   const v = setupValue(s,+e.target.value);
   if (s === 'bb') {brakeBias = v;SETUP.bb=v;} else {setSetupParameter(SETUP,s,v);refreshTyreSetup();}
   if(s==='tp'||PRESSURE_KEYS.includes(s)){for(const k of ['tp',...PRESSURE_KEYS]){const el=document.querySelector('[data-sl="'+k+'"]');if(el){el.value=SETUP[k];const label=$('apxV_'+k);if(label)label.textContent=SETUP[k]+el.dataset.u;}}}
@@ -9582,7 +9584,7 @@ console.info('[Apex Rush V18] Driver Display do volante redesenhado e sincroniza
 const apxNet = {
   ws: null, id: null, room: '', name: 'Piloto', color: '#20c7e8', role: '',
   ready: false, connected: false, raceStarted: false, lastSend: 0,
-  serverUrl: '', players: [], status: 'Offline', snapshots: [],clock:clockSync(),slot:0,startAt:0,lastPing:0,sent:0,received:0,phase:"offline"
+  serverUrl: '', players: [], status: 'Offline', snapshots: [],clock:clockSync(),slot:0,startAt:0,lastPing:0,sent:0,received:0,phase:"offline",classification:[],classificationRevision:-1,setupMode:'free',lockedSetup:null,priorSetup:null
 };
 const apxNetOfflineAI=ais.slice();
 function apxNetRestoreGrid(){if(ais.length===0){ais.push(...apxNetOfflineAI);racers.splice(1,racers.length-1,...ais);for(const a of ais)a.car.group.visible=true;}if(networkOpponent){networkOpponent.online=false;networkOpponent.hasSnapshot=false;networkOpponent.snapshots=[];networkOpponent.car.group.visible=false;}}
@@ -9636,6 +9638,7 @@ function apxNetUpdateRoomUI() {
   if (leaveBtn) leaveBtn.style.display = apxNet.connected ? 'block' : 'none';
   if (createBtn) createBtn.disabled = apxNet.connected;
   if (joinBtn) joinBtn.disabled = apxNet.connected;
+  const rule=$('apxNetSetupMode');if(rule){rule.disabled=apxNet.connected;if(apxNet.connected)rule.value=apxNet.setupMode;}
 }
 function apxNetEnsureOpponent(info) {
   if (!networkOpponent) {
@@ -9694,7 +9697,7 @@ function apxNetConnect(createRoom) {
     ws.addEventListener('open', () => {
       if(apxNet.ws!==ws)return;
       ws.send(JSON.stringify({type:'ping',sent:Date.now()}));
-      ws.send(JSON.stringify({ type: 'join',version:'12.12', create: !!createRoom, room, name: apxNet.name, track: TRACK_IDX, laps: LAPS,team:selectedTeam }));
+      ws.send(JSON.stringify({ type: 'join',version:'12.13', category:CATEGORY.id, create: !!createRoom, room, name: apxNet.name, track: TRACK_IDX, trackId:TRACK_IDS[TRACK_IDX],laps: LAPS,team:selectedTeam,setupMode:$('apxNetSetupMode').value,setup:activeSetup() }));
     });
     ws.addEventListener('message', ev => {
       if(apxNet.ws!==ws)return;
@@ -9708,13 +9711,13 @@ function apxNetConnect(createRoom) {
       } else if (msg.type === 'room_state') {
         apxNet.players = Array.isArray(msg.players) ? msg.players : [];
         apxNet.connected = true; apxNet.room = msg.room || apxNet.room;
-        apxNet.phase=msg.phase||'lobby';const self=apxNet.players.find(p=>p.id===apxNet.id);if(self){apxNet.slot=self.slot;apxNet.role=self.role;}
+        apxNet.phase=msg.phase||'lobby';apxNet.setupMode=msg.setupMode||'free';const self=apxNet.players.find(p=>p.id===apxNet.id);if(self){apxNet.slot=self.slot;apxNet.role=self.role;}
         const peer = apxNet.players.find(p => p.id !== apxNet.id);
         if (peer) apxNetEnsureOpponent(peer);
         if (!peer && networkOpponent){networkOpponent.online=false;networkOpponent.hasSnapshot=false;networkOpponent.snapshots=[];}
         apxNetUpdateRoomUI();
         if (apxNet.players.length < 2) apxNetSetStatus('Sala criada. Aguardando o segundo piloto…');
-        else apxNetSetStatus('Dois pilotos conectados. Ambos precisam ficar prontos.');
+        else apxNetSetStatus('Dois pilotos conectados · setup '+(apxNet.setupMode==='fixed'?'fixo':'livre')+'. Ambos precisam ficar prontos.');
       } else if (msg.type === 'snapshot') {
         const p = msg.player;
         if (!apxNet.raceStarted||!p || p.id === apxNet.id) return;apxNet.received++;
@@ -9735,6 +9738,7 @@ function apxNetConnect(createRoom) {
       } else if (msg.type === 'race_start') {
         if(apxNet.raceStarted||!Number.isFinite(msg.startAt))return;
         apxNet.raceStarted = true; apxNet.ready = true;apxNet.resultUpdated=false;apxNet.startAt=msg.startAt;apxNet.phase='race';
+        apxNet.setupMode=msg.setupMode;const driver=apxNet.players.find(p=>p.id===apxNet.id);if(driver&&TEAM_DEF[driver.team])selectedTeam=driver.team;apxNet.priorSetup=activeSetup();apxNet.lockedSetup=normalizeSetup(msg.setups?.[apxNet.id]);Object.assign(SETUP,apxNet.lockedSetup);brakeBias=SETUP.bb;refreshTyreSetup();apxFlaps();
         apxNetSetStatus('Largada sincronizada. Boa prova!');apxNetUpdateRoomUI();
         try {window._champRace=false;window._careerRaceActive=false;apx.champBack=false;QUALI.active=false;raceMode='race';applyTeamToPlayer();weather.configure(0);wet=false;applyTimeOfDay('day');paintWeather();apxNetDuelGrid();apxOriginalStartRace();if(networkOpponent){networkOpponent.snapshots=[];networkOpponent.hasSnapshot=true;networkOpponent.renderReady=true;networkOpponent.online=true;networkOpponent.finished=false;networkOpponent.finishTime=0;networkOpponent.timePenalty=0;const slot=1-apxNet.slot,d=-(slot+1)*8,lat=QUALI_LAT(slot);sampleTrack(d,T);Object.assign(networkOpponent,{dist:d,s:mod(d,L),lat,x:T.x+T.nx*lat,z:T.z+T.nz*lat,h:Math.atan2(T.tx,T.tz),v:0,speed:0});networkOpponent.renderX=networkOpponent.x;networkOpponent.renderZ=networkOpponent.z;networkOpponent.renderH=networkOpponent.h;}} catch (e) { console.error('[Apex Rush Multiplayer] falha ao iniciar:', e);apxNetLeave();return; }
         apxNetShowPanel(false);
@@ -9753,7 +9757,7 @@ function apxNetConnect(createRoom) {
       if(apxNet.ws!==ws)return;const racing=apxNet.raceStarted;apxNet.ws=null;
       if(apxNet.phase==='finished'&&state===ST.FINISHED){apxNet.connected=false;apxNetSetStatus('Corrida concluída. Sala encerrada.');apxNetUpdateRoomUI();return;}
       apxNet.connected = false; apxNet.ready = false; apxNet.raceStarted = false;apxNet.phase='offline';
-      apxNet.players = [];
+      apxNet.players = [];apxNetRestoreSetup();
       if (networkOpponent) networkOpponent.online = false;
       apxNetUpdateRoomUI();
       if (apxNet.status.indexOf('Erro') !== 0 && apxNet.status.indexOf('Código') !== 0) apxNetSetStatus('Desconectado do servidor.', true);
@@ -9762,12 +9766,13 @@ function apxNetConnect(createRoom) {
     ws.addEventListener('error', () => apxNetSetStatus('Falha de conexão. Confira o endereço, a porta e o firewall.', true));
   } catch (e) { apxNetSetStatus(e.message || 'Não foi possível conectar.', true); }
 }
+function apxNetRestoreSetup(){if(apxNet.priorSetup){Object.assign(SETUP,apxNet.priorSetup);brakeBias=SETUP.bb;refreshTyreSetup();apxFlaps();apxNet.priorSetup=null;}apxNet.lockedSetup=null;}
 function apxNetLeave(returnMenu=true) {
   const racing=apxNet.raceStarted;
   try { if (apxNet.ws && apxNet.ws.readyState === WebSocket.OPEN) apxNet.ws.send(JSON.stringify({ type: 'leave' })); } catch (e) {}
   try { if (apxNet.ws) apxNet.ws.close(); } catch (e) {}
   apxNet.ws = null; apxNet.connected = false; apxNet.ready = false; apxNet.raceStarted = false;
-  apxNet.players = []; apxNet.id = null;
+  apxNet.players = []; apxNet.id = null;apxNetRestoreSetup();
   if (networkOpponent) networkOpponent.online = false;
   apxNet.phase='offline';apxNet.room='';apxNetRestoreGrid();apxNetUpdateRoomUI(); apxNetSetStatus('Você saiu da sala.');if(racing&&returnMenu){toMenu();apxNetShowPanel(true);}
 }
@@ -9775,7 +9780,7 @@ function apxNetSetReady() {
   if (!apxNet.connected || !apxNet.ws || apxNet.ws.readyState !== WebSocket.OPEN) return;
   if(apxNet.raceStarted||!window.__carsReady)return;audio.init();
   apxNet.ready = !apxNet.ready;
-  apxNet.ws.send(JSON.stringify({ type: 'ready', ready: apxNet.ready }));
+  apxNet.ws.send(JSON.stringify({ type: 'ready', ready: apxNet.ready,setup:activeSetup(),team:selectedTeam }));
   apxNetSetStatus(apxNet.ready ? 'Pronto! Aguardando o outro piloto…' : 'Prontidão cancelada.');
 }
 function apxNetTick(dt) {
@@ -9875,6 +9880,7 @@ function apxNetBuildUI() {
       <h2>APEX RUSH · ONLINE</h2><p>Crie uma sala e compartilhe o endereço do servidor e o código com outro piloto. Esta primeira versão suporta duas pessoas.</p>
       <label for="apxNetServer">Servidor (endereço HTTP do jogo)</label><input id="apxNetServer" autocomplete="url" spellcheck="false">
       <label for="apxNetName">Nome do piloto</label><input id="apxNetName" maxlength="24" value="Piloto">
+      <label for="apxNetSetupMode">Regra de setup (ao criar)</label><select id="apxNetSetupMode" style="width:100%;padding:10px;background:#080e18;color:#fff;border:1px solid #354762;border-radius:8px"><option value="free">Livre · configuração individual</option><option value="fixed">Fixo · equilibrado para ambos</option></select>
       <label for="apxNetRoom">Código da sala</label><input id="apxNetRoom" maxlength="8" placeholder="GERADO AO CRIAR / INFORME PARA ENTRAR">
       <button id="apxNetCreate" type="button">CRIAR SALA</button>
       <button id="apxNetJoin" class="secondary" type="button">ENTRAR NA SALA</button>
