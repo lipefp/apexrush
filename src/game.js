@@ -8129,10 +8129,13 @@ function apxGo(s) { apx.screen = s; if (s === 'tracks') apx.trackSel = TRACK_IDX
 let todMode = (() => { try { return localStorage.getItem('apex_todmode') || 'var'; } catch (e) { return 'var'; } })();
 let wxMode = (() => { try { const v = localStorage.getItem('apex_wxmode'); return v == null ? 0 : +v; } catch (e) { return 0; } })();
 const TOD_N = { day: 'Dia', sunset: 'Tarde', night: 'Noite' };
+let preparedWeather=null;
+function getPreparedWeather(){if(!preparedWeather||preparedWeather.mode!==wxMode){const model=createWeather();model.configure(wxMode);preparedWeather={mode:wxMode,model};}return preparedWeather.model;}
+function weatherView(model,mode,live=false){const offsets=[0,60,180,300,600];const points=model.outlook(offsets);if(mode==='quali'&&!live&&qualiMode!==2){const format=QUALIFYING_FORMATS[qualiMode];const q2=format[0]+QUALIFYING_BREAKS[0],q3=q2+format[1]+QUALIFYING_BREAKS[1];const upcoming=model.outlook([0,q2,q3]);upcoming.forEach((p,i)=>p.label='Q'+(i+1)+' · início');points[0].label='Agora · Q1';points.push(...upcoming.slice(1));points.sort((a,b)=>a.seconds-b.seconds);}return {points,rain:model.rain,water:model.water,forecast:model.forecast(),note:mode==='quali'?'Estimativa por tempo simulado; Q2/Q3 podem atrasar pelas voltas após a bandeirada.':'Estimativa do plano climático desta sessão. A chuva e a água evoluem progressivamente.'};}
 function rollConditions(){
  try{localStorage.setItem('apex_todmode',todMode);localStorage.setItem('apex_wxmode',String(wxMode));}catch(e){}
  let t=todMode;if(t==='var'){const r=Math.random();t=r<.5?'day':r<.75?'sunset':'night';}
- weather.configure(wxMode);wet=weather.wet;applyTimeOfDay(t);paintWeather();
+ weather.configure(wxMode,getPreparedWeather().planSnapshot());preparedWeather=null;wet=weather.wet;applyTimeOfDay(t);paintWeather();
 }
 // ---------------------------------------------------------------- CAMPEONATO
 // 8 etapas nas pistas reais, classificação + corrida, pontos da F1, tabela de pilotos e equipes
@@ -8272,7 +8275,7 @@ document.addEventListener('click', e => {
       case 'assist': steerAssist = v; try { localStorage.setItem('apex_assist', String(v)); } catch (e) {} break;
       case 'rline': rlineMode = v; try { localStorage.setItem('apex_rline', String(v)); } catch (e) {} break;
       case 'qmode': qualiMode = v; try { localStorage.setItem('apex_qmode', String(v)); } catch (e) {} break;
-      case 'wx': wxMode = v; if (v < 2) applyWeather(v === 1); try { localStorage.setItem('apex_wxmode', String(v)); } catch (e) {} break;
+      case 'wx': wxMode = v; preparedWeather=null; if (v < 2) applyWeather(v === 1); try { localStorage.setItem('apex_wxmode', String(v)); } catch (e) {} break;
       case 'tod': todMode = ['day', 'sunset', 'night', 'var'][v]; if (todMode !== 'var') applyTimeOfDay(todMode); try { localStorage.setItem('apex_todmode', todMode); } catch (e) {} break;
       case 'car': setCarModel(['f26', 'f1', 'apex'][v]); break;
       case 'comp': tyreIdx = v; player.comp = v; syncCompoundVisualsForRacer(player); break;
