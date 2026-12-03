@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {normalizeSetup,setupValue,aeroAtSpeed,pressureGrip,topSpeedFactor,wearFactor,brakePressureFactor,engineBrakeFactor} from '../src/physics/setup-engine.js';
 import {garageScreen,setupIndicators} from '../src/ui/screens/garage.js';
 const n=normalizeSetup();
-assert.deepEqual(n,{fw:6,rw:6,tp:22,bb:56,bp:100,eb:5,dp:50,dc:40,sf:10,sr:10,af:8,ar:8,hf:35,hr:55,sc:5,se:5});
+assert.deepEqual(n,{fw:6,rw:6,tp:22,bb:56,bp:100,eb:5,dp:50,dc:40,sf:10,sr:10,af:8,ar:8,hf:35,hr:55,sc:5,se:5,pfl:22,pfr:22,prl:22,prr:22,cf:-2.5,cr:-1.5,tf:.05,tr:.15});
 for(let speed=0;speed<=100;speed++)assert.deepEqual(aeroAtSpeed(n,speed),{front:1,rear:1,mean:1});
 for(const factor of [pressureGrip,topSpeedFactor,wearFactor,brakePressureFactor,engineBrakeFactor])assert.equal(factor(n),1);
 const a=normalizeSetup({fw:10,rw:2}),b=normalizeSetup({fw:2,rw:10});

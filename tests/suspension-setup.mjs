@@ -15,5 +15,5 @@ assert(f(c({af:15}),40,1,2).front<f(c({af:1}),40,1,2).front);assert.equal(f(c({a
 assert(f(c({hf:30}),60,0,0).front>1);assert.equal(f(c({hf:30}),0,0,0).front,1);assert(f(c({hf:50}),60,0,0).front<1);
 assert(v(c({sc:10}),true,true).damping>1);assert.equal(v(c({sc:10}),true,false).damping,1);
 assert(v(c({se:10}),false,false).damping>1);assert.equal(v(c({se:10}),false,true).damping,1);
-const game=readFileSync(new URL('../src/game.js',import.meta.url),'utf8');for(const marker of ['suspension.front','suspension.rear','suspension.yawResponse','suspensionVisual(rideSetup','suspension:player.suspensionMeasured','sf: SETUP.sf, sr: SETUP.sr'])assert(game.includes(marker));
+const game=readFileSync(new URL('../src/game.js',import.meta.url),'utf8');for(const marker of ['suspension.front','suspension.rear','suspension.yawResponse','suspensionVisual(rideSetup','suspension:player.suspensionMeasured','...SETUP, bb: brakeBias'])assert(game.includes(marker));
 console.log('OK: 360 neutral scenarios, bounded axle effects, symmetry, ride-height proxy, spring/damper effects and integration contracts.');
