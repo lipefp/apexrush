@@ -3206,7 +3206,8 @@ function collidePlayerAI(a) {
 
 // ---------------------------------------------------------------- Simulação
 function simulate(dt) {
-  if((QUALI.active&&QUALI.phase==='break')||(!QUALI.active&&QUALI.phase==='done'&&window.__apxPitSession?.kind==='quali'))return;
+  if(QUALI.active&&QUALI.phase==='break'){tickWeather(dt);return;}
+  if(!QUALI.active&&QUALI.phase==='done'&&window.__apxPitSession?.kind==='quali')return;
   if (!started) {
     // Pré-largada: o piloto pode acelerar para encher o motor, mas o carro
     // permanece travado no grid até as luzes se apagarem.
@@ -5037,6 +5038,7 @@ function updateQualiBanner(){
   const timer=Math.floor(total/60)+':'+String(total%60).padStart(2,'0');
   if(ss&&ss.textContent!==label)ss.textContent=label;if(qt&&qt.textContent!==timer)qt.textContent=timer;if(qi&&qi.textContent!==info)qi.textContent=info;
   if(skip)skip.hidden=QUALI.phase!=='break';
+  window.__apxQualiEngineering?.();
 }
 function stepQuali(dt){
   if(!QUALI.active||state!==ST.PLAYING)return;
@@ -10343,6 +10345,14 @@ const mfd=createMfd(mfdRoot,{
  closeOther(){document.getElementById('v66PitCommands')?.classList.remove('open');}
 });
 const resetRaceBeforeMfd=resetRace;resetRace=function(...args){mfd.setOpen(false);window.__v66NextTyre=null;wheelSt.box=false;return resetRaceBeforeMfd(...args);};
-window.__APEX_RUSH_VERSION__='V12.11 Tyre Setup Alpha';
+// Engineering during the Q1/Q2 intervals. No changes while on track.
+const qualiEngineering=document.createElement('section');qualiEngineering.id='arQualiEngineering';qualiEngineering.hidden=true;document.body.appendChild(qualiEngineering);
+let qeRound=0,qeSecond=-1;
+function canEditQualiEngineering(){return QUALI.active&&QUALI.phase==='break'&&state===ST.PLAYING&&!QUALI.eliminated.has(player.name)&&!apxNet.connected;}
+function syncQualiEngineering(){if(!QUALI.active||QUALI.phase!=='break'||state!==ST.PLAYING){qualiEngineering.hidden=true;qeRound=0;return;}const sec=Math.ceil(QUALI.breakLeft);if(qeRound!==QUALI.session){qeRound=QUALI.session;qeSecond=-1;qualiEngineering.innerHTML='<strong>ENGENHARIA · Q'+QUALI.session+'</strong><div id="arQualiWeather"></div><div id="arQualiTimes"></div>'+(canEditQualiEngineering()?'<div class="ar-library-row"><select id="arQualiPreset" aria-label="Preset">'+presetOptions(trackPreset(TRACKS[TRACK_IDX].n,'quali',weather.water>=.18))+'</select><button data-qengine="preset">Aplicar setup</button></div><div class="ar-library-row"><select id="arQualiCompound" aria-label="Composto">'+COMP_N.map((n,i)=>'<option value="'+i+'" '+(i===player.comp?'selected':'')+'>'+n+'</option>').join('')+'</select><button data-qengine="tyre">Montar pneus novos</button></div><div id="arQualiStatus" role="status"></div>':'<p>Eliminado · acompanhe as condições da próxima etapa.</p>');const prev=QUALI.rounds.at(-1);if(prev){const times=prev.order.slice(0,12).map((n,i)=>`${i+1}. ${n} · ${Number.isFinite(prev.times[n])?fmtTime(prev.times[n]):'SEM TEMPO'}`).join(' | ');$('arQualiTimes').textContent='Q'+prev.session+' · '+times;}}qualiEngineering.hidden=false;if(sec!==qeSecond){qeSecond=sec;$('arQualiWeather').innerHTML=weatherPanel(weatherView(weather,'quali',true));}}
+window.__apxQualiEngineering=syncQualiEngineering;
+maintenance.every(syncQualiEngineering,500);
+qualiEngineering.addEventListener('click',e=>{const b=e.target.closest('[data-qengine]');if(!b||!canEditQualiEngineering())return;if(b.dataset.qengine==='preset'){const p=engineeringPreset($('arQualiPreset').value,'quali',weather);if(!p)return;applyEngineeringSetup(p.setup);$('arQualiStatus').textContent='Aplicado: '+p.label;}else if(b.dataset.qengine==='tyre'){const c=Number($('arQualiCompound').value);if(!Number.isInteger(c)||!TYRE[c])return;player.comp=tyreIdx=pitNextComp=c;player.wear=0;tireWear4.fill(0);tireTemp4.fill(65);player.tyreTemp=.35;player.stintLap=0;player.w55=player.w80=false;syncCompoundVisualsForRacer(player);cfgSave();$('arQualiStatus').textContent='Pneus novos: '+COMP_N[c];}});
+window.__APEX_RUSH_VERSION__='V12.12 Engineering Garage Alpha';
 resetRace();showUI();window.__apxModuleComplete=true;last=performance.now();requestAnimationFrame(frame);
 /*<END>*/
