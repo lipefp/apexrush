@@ -4746,7 +4746,7 @@ function garageRefresh() {
   apxFlaps();
 }
 ['gFw', 'gRw', 'gTp', 'gBb'].forEach(id => $(id).addEventListener('input', () => {
-  SETUP.fw = +$('gFw').value; SETUP.rw = +$('gRw').value; SETUP.tp = +$('gTp').value; brakeBias = +$('gBb').value;
+  SETUP.fw = +$('gFw').value; SETUP.rw = +$('gRw').value; if(id==='gTp')setSetupParameter(SETUP,'tp',+$('gTp').value); refreshTyreSetup(); brakeBias = +$('gBb').value;
   garageRefresh();
 }));
 bindOpts('gComp', v => { tyreIdx = v; garageRefresh(); });
@@ -8036,7 +8036,7 @@ function apxRender() {
         </div>
         <div class="h2" style="font-size:20px">Setup aerodinâmico e mecânico</div>
         <div class="panel">
-          ${[['fw', 'Asa dianteira', 1, 11, SETUP.fw, ''], ['rw', 'Asa traseira', 1, 11, SETUP.rw, ''], ['tp', 'Pressão dos pneus', 19, 26, SETUP.tp, ' psi'], ['bb', 'Balanço de freio', 45, 60, brakeBias, '% diant.'], ['bp','Pressão máxima de freio',70,100,SETUP.bp,'%'], ['eb','Freio-motor',1,10,SETUP.eb,''], ['dp','Diferencial em aceleração',10,100,SETUP.dp,'%'], ['dc','Diferencial em desaceleração',10,100,SETUP.dc,'%']]
+          ${[['fw', 'Asa dianteira', 1, 11, SETUP.fw, ''], ['rw', 'Asa traseira', 1, 11, SETUP.rw, ''], ['tp', 'Pressão dos pneus', 19, 26, SETUP.tp, ' psi'], ['bb', 'Balanço de freio', 45, 60, brakeBias, '% diant.'], ['bp','Pressão máxima de freio',70,100,SETUP.bp,'%'], ['eb','Freio-motor',1,10,SETUP.eb,''], ['dp','Diferencial em aceleração',10,100,SETUP.dp,'%'], ['dc','Diferencial em desaceleração',10,100,SETUP.dc,'%'], ...[['sf','Molas dianteiras',1,20,''],['sr','Molas traseiras',1,20,''],['af','Barra dianteira',1,15,''],['ar','Barra traseira',1,15,''],['hf','Altura dianteira nominal',20,50,' mm'],['hr','Altura traseira nominal',30,80,' mm'],['sc','Compressão',1,10,''],['se','Extensão',1,10,'']].map(([k,l,a,b,u])=>[k,l,a,b,SETUP[k],u])]
             .map(([k, l, a, b, v, u]) => `<div><div class="srow"><span>${l}</span><b id="apxV_${k}">${v}${u}</b></div><input type="range" data-sl="${k}" data-u="${u}" min="${a}" max="${b}" value="${v}"></div>`).join('')}
           <div><div class="srow"><span>Composto</span></div><div class="seg full">${COMP_N.map((n, i) => `<button data-seg="comp" data-v="${i}" class="${i === tyreIdx ? 'on' : ''}"><i class="dot" style="background:${TYRE[i].col}"></i>${n}</button>`).join('')}</div></div>
         </div>
@@ -8271,7 +8271,8 @@ document.addEventListener('input', e => {
   const s = e.target.dataset && e.target.dataset.sl; if (!s) return;
   if (!Object.hasOwn(SETUP_SCHEMA,s)) return;
   const v = setupValue(s,+e.target.value);
-  if (s === 'bb') brakeBias = v; else SETUP[s] = v;
+  if (s === 'bb') brakeBias = v; else {setSetupParameter(SETUP,s,v);refreshTyreSetup();}
+  if(s==='tp'||PRESSURE_KEYS.includes(s)){for(const k of ['tp',...PRESSURE_KEYS]){const el=document.querySelector('[data-sl="'+k+'"]');if(el){el.value=SETUP[k];const label=$('apxV_'+k);if(label)label.textContent=SETUP[k]+el.dataset.u;}}}
   $('apxV_' + s).textContent = v + e.target.dataset.u;
   $('apxDerived').innerHTML = document.querySelector('.ar-engineering') ? setupIndicators(garageSetupState()) : apxDerived();
   apxFlaps(); cfgSave();
@@ -9452,9 +9453,9 @@ console.info('[Apex Rush V18] Driver Display do volante redesenhado e sincroniza
     const p95 = sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] : 0;
     const gl = renderer.getContext();
     const data = {
-      version: 'V12.10.1 Qualifying Rules Alpha',
+      version: 'V12.11 Tyre Setup Alpha',
       qualifying:{active:QUALI.active,phase:QUALI.phase,round:QUALI.session,timeLeft:QUALI.timeLeft,breakLeft:QUALI.breakLeft,eliminated:[...QUALI.eliminated],validTimes:{...QUALI.sess},playerLap:QUALI.active?QUALI.laps.get(player.name):null},
-      setup:{...SETUP,bb:brakeBias,aeroAt216:aeroAtSpeed(SETUP,60),brakePressure:brakePressureFactor(SETUP),engineBrake:engineBrakeFactor(SETUP),differential:player.differentialMeasured??differentialFactors(SETUP,0,0,0,0,0),suspension:player.suspensionMeasured??suspensionFactors(suspensionCalibration(SETUP),0,0,0)},
+      setup:{tyreTuning:{...tyreSetupCache,measured:player.tyreSetupMeasured??null},...SETUP,bb:brakeBias,aeroAt216:aeroAtSpeed(SETUP,60),brakePressure:brakePressureFactor(SETUP),engineBrake:engineBrakeFactor(SETUP),differential:player.differentialMeasured??differentialFactors(SETUP,0,0,0,0,0),suspension:player.suspensionMeasured??suspensionFactors(suspensionCalibration(SETUP),0,0,0)},
       multiplayer:{phase:apxNet.phase,connected:apxNet.connected,players:apxNet.players.length,sent:apxNet.sent,received:apxNet.received,...apxNet.clock.report()},
       capturedAt: new Date().toISOString(),
       state: state, camera: camMode, car: CAR_MODEL,
@@ -9474,7 +9475,7 @@ console.info('[Apex Rush V18] Driver Display do volante redesenhado e sincroniza
       circuit:{name:TRACKS[TRACK_IDX].n,sector:Math.floor(mod(player.s,L)/(L/3))+1,inPit:!!player.inLim,terrainTiles:scene.children.filter(o=>o.name==='TrackTerrainTile').length,ribbonBatches:scene.userData.ribbonBatches||null},
       racecraft: {drivers:ais.map(a=>({name:a.name,mode:a.racecraft?.mode,target:racers[a.racecraft?.target]?.name??null,passes:a.racecraft?.passes,completed:a.racecraft?.completed,defenses:a.racecraft?.defenses,aborts:a.racecraft?.aborts,cap:Number.isFinite(a.racecraft?.limit)?+a.racecraft.limit.toFixed(1):null}))},
       drivingDynamics: { ...player.drivingLoad, steering:player.steer, yawRate:player.yawR, brakeRequested:player.brakeDemandMeasured??0, brakeApplied:player.brakeActualMeasured??0 },
-      tyreContact: { compound:TYRE[player.comp].n,temperaturesC:tireTemp4.slice(),wear:tireWear4.slice(),pressure:player._v610Damage?.pressure||[1,1,1,1],front:player.gripFrontMeasured,rear:player.gripRearMeasured,offroad:player.offroad,wheelClearanceBeforeCorrection:player.car.wheelSuspension.map(w=>w.contactGap??null),wheelCorrection:player.car.wheelSuspension.map(w=>w.contactCorrection??null) },
+      tyreContact: { compound:TYRE[player.comp].n,temperaturesC:tireTemp4.slice(),coldPressurePsi:tyreSetupCache.pressures.slice(),wear:tireWear4.slice(),pressure:player._v610Damage?.pressure||[1,1,1,1],front:player.gripFrontMeasured,rear:player.gripRearMeasured,offroad:player.offroad,wheelClearanceBeforeCorrection:player.car.wheelSuspension.map(w=>w.contactGap??null),wheelCorrection:player.car.wheelSuspension.map(w=>w.contactCorrection??null) },
       modelAssets: window.__APEX_MODEL_DIAG || null,
       carsReady: !!window.__carsReady, crewReady: !!window.__crewReady,
       audio: { context: audio.ctx ? audio.ctx.state : 'not-started', samples: audio.sampleState || 'unknown', effects: audio.effects?.report()||null, muted: !!audio.muted },
