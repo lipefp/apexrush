@@ -33,6 +33,16 @@ def clean_setup(value):
     result['tp']=math.floor(sum(result[k] for k in ('pfl','pfr','prl','prr'))/4+.5)
     return result
 
+def classification(room):
+    rows=[]
+    for p in room['players'].values():
+        snap=p.get('snapshot') or {}; result=p.get('result')
+        rows.append(dict(id=p['info']['id'],name=p['info']['name'],slot=p['info']['slot'],dist=snap.get('dist',-(p['info']['slot']+1)*8),finished=result is not None,finishTime=result['finishTime'] if result else 0,penalty=result['timePenalty'] if result else 0))
+    rows.sort(key=lambda r:(0,r['finishTime']+r['penalty'],r['slot']) if r['finished'] else (1,-r['dist'],r['slot']))
+    for i,r in enumerate(rows):
+        r['position']=i+1;r['gapMeters']=max(0,rows[0]['dist']-r['dist'])
+    return rows
+
 class Hub:
     def __init__(self): self.rooms={}; self.sockets=set()
     async def send(self,ws,msg):
@@ -109,6 +119,7 @@ class Hub:
                     if len(r['players'])==2 and all(v['ready'] for v in r['players'].values()):
                         r['phase']='race';r['startAt']=now()+5500
                         await self.state(r);await self.broadcast(r,{'type':'race_start','startAt':r['startAt'],'serverAt':now(),'track':r['track'],'laps':r['laps'],'setupMode':r['setupMode'],'setups':{v['info']['id']:NEUTRAL_SETUP if r['setupMode']=='fixed' else v['setup'] for v in r['players'].values()}})
+                        await self.broadcast(r,{'type':'classification','revision':r['revision'],'rows':classification(r)})
                     else: await self.state(r)
                 elif kind=='snapshot' and r['phase']=='race' and t-last_snapshot>=.035:
                     snap=clean_snapshot(m.get('player'))
@@ -116,9 +127,13 @@ class Hub:
                     last_snapshot=t
                     if now()<r['startAt'] and (snap['speed']>1 or snap['finished']): continue
                     p['finished']=p['finished'] or snap['finished'];snap['finished']=p['finished']
+                    p['snapshot']=snap
+                    r['revision']+=1; revision=r['revision']; rows=classification(r)
+                    complete=all(v['finished'] for v in r['players'].values())
+                    if complete: r['phase']='finished'
                     await self.broadcast(r,{'type':'snapshot','player':{**snap,**p['info']},'serverAt':now()},skip=ws)
-                    if all(v['finished'] for v in r['players'].values()):
-                        r['phase']='finished';await self.broadcast(r,{'type':'race_end'})
+                    await self.broadcast(r,{'type':'classification','revision':revision,'rows':rows})
+                    if complete: await self.broadcast(r,{'type':'race_end','revision':revision,'rows':rows})
         finally:
             await self.leave(r,ws);self.sockets.discard(ws);await ws.close()
         return ws

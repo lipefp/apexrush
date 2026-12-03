@@ -2509,7 +2509,8 @@ function showMsg(html, dur) { const m = $('msg'); m.innerHTML = html; m.classLis
 function raceResultTime(r) { return (Number(r && r.finishTime) || 0) + (Number(r && r.timePenalty) || 0); }
 function standings() {
   const list = racers.slice();
-  if (networkOpponent && networkOpponent.online && networkOpponent.hasSnapshot) list.push(networkOpponent);
+  if (networkOpponent && (networkOpponent.online||apxNet.raceStarted) && networkOpponent.hasSnapshot) list.push(networkOpponent);
+  if(apxNet.raceStarted&&apxNet.classification.length)return onlineOrder(list,apxNet.classification,r=>r===player?apxNet.id:r.id);
   if(QUALI.active){const order=rankQuali(list.filter(r=>!QUALI.eliminated.has(r.name)).map(r=>r.name),QUALI.sess);const names=finalQualiOrder(order,QUALI.rounds);return list.sort((a,b)=>names.indexOf(a.name)-names.indexOf(b.name));}
   if(window.__apxPitSession && window.__apxPitSession.kind!=='race') {
     const time=r=>r===player?bestLap:(Number.isFinite(r._v66Best)?r._v66Best:Infinity);
@@ -2532,8 +2533,8 @@ function finishRace() {
   finalPos = standings().findIndex(r => r === player) + 1;
   state = ST.FINISHED; clearKeys(); audio.cheer(0.7);
   try { if(!apxNet.raceStarted)chRecord(); } catch (e) { console.warn('[F1] campeonato:', e); }
-  $('fPos').textContent = finalPos + 'º';
-  $('fTitle').textContent = finalPos === 1 ? 'Vitória!' : finalPos <= 3 ? 'Pódio!' : 'Não foi dessa vez';
+  $('fPos').textContent = apxNet.raceStarted ? '—' : finalPos + 'º';
+  $('fTitle').textContent = apxNet.raceStarted ? 'Resultado provisório' : finalPos === 1 ? 'Vitória!' : finalPos <= 3 ? 'Pódio!' : 'Não foi dessa vez';
   $('fPos').style.color = finalPos === 1 ? '#ffd23a' : finalPos <= 3 ? '#ffffff' : '#9aa3b2';
   $('fTime').textContent = fmtTime(raceResultTime(player));
   $('fBest').textContent = fmtTime(bestLap);
@@ -3366,7 +3367,7 @@ function gearInfo() {
   return { g: String(gear), fr: clamp((sp / VMAX - lower) / Math.max(upper - lower, 0.01), 0.05, 1) };
 }
 function updateHUD() {
-  const st = standings(), pos = player.finished ? finalPos : st.indexOf(player) + 1;
+  const st = standings(), pos = player.finished&&!apxNet.raceStarted ? finalPos : st.indexOf(player) + 1;
   setText('hPos', 'pos', pos + 'º');
   setText('hLap', 'lap', QUALI.active?qName():window.__apxPitSession?.kind==='practice'?String(player.lap):clamp(player.lap, 1, LAPS) + '/' + LAPS);
   setText('hTime', 'time', fmtTime(QUALI.active?(QUALI.laps.get(player.name)?.start!=null?clock-QUALI.laps.get(player.name).start:Infinity):raceTime));
@@ -3497,7 +3498,8 @@ function renderTower() {
     else if (session && session.kind!=='race') {
       const time=r===player?bestLap:r._v66Best;
       g=r.inBox||r.pitting||r.pitT>0?'BOX':Number.isFinite(time)?fmtTime(time):'--';
-    } else if (r.finished) g = 'FIM';
+    } else if(apxNet.raceStarted&&apxNet.classification.length) g=onlineGap(apxNet.classification,r===player?apxNet.id:r.id);
+    else if (r.finished) g = 'FIM';
     else if (r.pitT > 0) g = 'BOX';
     else if (k === 0) g = 'V' + clamp(lapOf(r), 1, LAPS) + '/' + LAPS;
     else { const b = bucket(r.dist); g = b <= filled ? '+' + Math.max(0, clock - passT[b]).toFixed(1) : '--'; }
@@ -9461,7 +9463,7 @@ console.info('[Apex Rush V18] Driver Display do volante redesenhado e sincroniza
       version: 'V12.12 Engineering Garage Alpha',
       qualifying:{active:QUALI.active,phase:QUALI.phase,round:QUALI.session,timeLeft:QUALI.timeLeft,breakLeft:QUALI.breakLeft,eliminated:[...QUALI.eliminated],validTimes:{...QUALI.sess},playerLap:QUALI.active?QUALI.laps.get(player.name):null},
       setup:{tyreTuning:{...tyreSetupCache,measured:player.tyreSetupMeasured??null},...SETUP,bb:brakeBias,aeroAt216:aeroAtSpeed(SETUP,60),brakePressure:brakePressureFactor(SETUP),engineBrake:engineBrakeFactor(SETUP),differential:player.differentialMeasured??differentialFactors(SETUP,0,0,0,0,0),suspension:player.suspensionMeasured??suspensionFactors(suspensionCalibration(SETUP),0,0,0)},
-      multiplayer:{phase:apxNet.phase,connected:apxNet.connected,players:apxNet.players.length,sent:apxNet.sent,received:apxNet.received,...apxNet.clock.report()},
+      multiplayer:{category:CATEGORY.id,trackId:TRACK_IDS[TRACK_IDX],setupMode:apxNet.setupMode,classificationRevision:apxNet.classificationRevision,classification:apxNet.classification,phase:apxNet.phase,connected:apxNet.connected,players:apxNet.players.length,sent:apxNet.sent,received:apxNet.received,...apxNet.clock.report()},
       capturedAt: new Date().toISOString(),
       state: state, camera: camMode, car: CAR_MODEL,
       fpsAverage: mean ? +(1000 / mean).toFixed(1) : null,
@@ -9705,7 +9707,7 @@ function apxNetConnect(createRoom) {
       if(msg.type==='pong'){apxNet.clock.sample(msg.sent,msg.serverAt,Date.now());return;}
       if (msg.type === 'welcome') {
         apxNet.id = msg.id; apxNet.role = msg.role; apxNet.slot=msg.slot;apxNet.room=msg.room;apxNet.connected = true;apxNet.phase='lobby';
-        apxNet.ready = false; apxNet.raceStarted = false;
+        apxNet.ready = false; apxNet.raceStarted = false;apxNet.classification=[];apxNet.classificationRevision=-1;
         apxNetSetStatus('Conectado. Compartilhe o endereço e o código da sala com seu amigo.');
         apxNetUpdateRoomUI();
       } else if (msg.type === 'room_state') {
@@ -9716,6 +9718,7 @@ function apxNetConnect(createRoom) {
         if (peer) apxNetEnsureOpponent(peer);
         if (!peer && networkOpponent){networkOpponent.online=false;networkOpponent.hasSnapshot=false;networkOpponent.snapshots=[];}
         apxNetUpdateRoomUI();
+        if(apxNet.phase!=='lobby')return;
         if (apxNet.players.length < 2) apxNetSetStatus('Sala criada. Aguardando o segundo piloto…');
         else apxNetSetStatus('Dois pilotos conectados · setup '+(apxNet.setupMode==='fixed'?'fixo':'livre')+'. Ambos precisam ficar prontos.');
       } else if (msg.type === 'snapshot') {
@@ -9742,8 +9745,10 @@ function apxNetConnect(createRoom) {
         apxNetSetStatus('Largada sincronizada. Boa prova!');apxNetUpdateRoomUI();
         try {window._champRace=false;window._careerRaceActive=false;apx.champBack=false;QUALI.active=false;raceMode='race';applyTeamToPlayer();weather.configure(0);wet=false;applyTimeOfDay('day');paintWeather();apxNetDuelGrid();apxOriginalStartRace();if(networkOpponent){networkOpponent.snapshots=[];networkOpponent.hasSnapshot=true;networkOpponent.renderReady=true;networkOpponent.online=true;networkOpponent.finished=false;networkOpponent.finishTime=0;networkOpponent.timePenalty=0;const slot=1-apxNet.slot,d=-(slot+1)*8,lat=QUALI_LAT(slot);sampleTrack(d,T);Object.assign(networkOpponent,{dist:d,s:mod(d,L),lat,x:T.x+T.nx*lat,z:T.z+T.nz*lat,h:Math.atan2(T.tx,T.tz),v:0,speed:0});networkOpponent.renderX=networkOpponent.x;networkOpponent.renderZ=networkOpponent.z;networkOpponent.renderH=networkOpponent.h;}} catch (e) { console.error('[Apex Rush Multiplayer] falha ao iniciar:', e);apxNetLeave();return; }
         apxNetShowPanel(false);
+      } else if(msg.type==='classification'){
+        if(apxNet.phase!=='finished'&&Number.isInteger(msg.revision)&&msg.revision>apxNet.classificationRevision&&Array.isArray(msg.rows)){apxNet.classificationRevision=msg.revision;apxNet.classification=msg.rows;}
       } else if(msg.type==='race_end'){
-        apxNet.phase='finished';apxNetSetStatus('Os dois pilotos concluíram a corrida.');
+        apxNet.classification=Array.isArray(msg.rows)?msg.rows:apxNet.classification;apxNet.classificationRevision=msg.revision;apxNet.phase='finished';apxNetSetStatus('Os dois pilotos concluíram a corrida.');apxNetFinalizeResult();
       } else if (msg.type === 'error') {
         apxNetSetStatus('Erro: '+(msg.message || 'Erro na sala.'), true);
         if (ws.readyState === WebSocket.OPEN) ws.close();
@@ -9757,7 +9762,7 @@ function apxNetConnect(createRoom) {
       if(apxNet.ws!==ws)return;const racing=apxNet.raceStarted;apxNet.ws=null;
       if(apxNet.phase==='finished'&&state===ST.FINISHED){apxNet.connected=false;apxNetSetStatus('Corrida concluída. Sala encerrada.');apxNetUpdateRoomUI();return;}
       apxNet.connected = false; apxNet.ready = false; apxNet.raceStarted = false;apxNet.phase='offline';
-      apxNet.players = [];apxNetRestoreSetup();
+      apxNet.players = [];apxNetRestoreSetup();apxNet.classification=[];
       if (networkOpponent) networkOpponent.online = false;
       apxNetUpdateRoomUI();
       if (apxNet.status.indexOf('Erro') !== 0 && apxNet.status.indexOf('Código') !== 0) apxNetSetStatus('Desconectado do servidor.', true);
@@ -9767,12 +9772,13 @@ function apxNetConnect(createRoom) {
   } catch (e) { apxNetSetStatus(e.message || 'Não foi possível conectar.', true); }
 }
 function apxNetRestoreSetup(){if(apxNet.priorSetup){Object.assign(SETUP,apxNet.priorSetup);brakeBias=SETUP.bb;refreshTyreSetup();apxFlaps();apxNet.priorSetup=null;}apxNet.lockedSetup=null;}
+function apxNetFinalizeResult(){if(!player.finished||apxNet.phase!=='finished'||apxNet.resultUpdated)return;const row=apxNet.classification.find(r=>r.id===apxNet.id);if(!row)return;apxNet.resultUpdated=true;finalPos=row.position;player.finishTime=row.finishTime;player.timePenalty=row.penalty;const rival=apxNet.classification.find(r=>r.id!==apxNet.id);if(rival&&networkOpponent){networkOpponent.finished=rival.finished;networkOpponent.finishTime=rival.finishTime;networkOpponent.timePenalty=rival.penalty;} $('fPos').textContent=finalPos+'º';$('fTitle').textContent=finalPos===1?'Vitória!':'Corrida concluída';$('fPos').style.color=finalPos===1?'#ffd23a':'#ffffff';$('fTime').textContent=fmtTime(raceResultTime(player));renderClass();if(apx.screen==='results'){apxSnapshot();apxRender();}}
 function apxNetLeave(returnMenu=true) {
   const racing=apxNet.raceStarted;
   try { if (apxNet.ws && apxNet.ws.readyState === WebSocket.OPEN) apxNet.ws.send(JSON.stringify({ type: 'leave' })); } catch (e) {}
   try { if (apxNet.ws) apxNet.ws.close(); } catch (e) {}
   apxNet.ws = null; apxNet.connected = false; apxNet.ready = false; apxNet.raceStarted = false;
-  apxNet.players = []; apxNet.id = null;apxNetRestoreSetup();
+  apxNet.players = []; apxNet.id = null;apxNetRestoreSetup();apxNet.classification=[];
   if (networkOpponent) networkOpponent.online = false;
   apxNet.phase='offline';apxNet.room='';apxNetRestoreGrid();apxNetUpdateRoomUI(); apxNetSetStatus('Você saiu da sala.');if(racing&&returnMenu){toMenu();apxNetShowPanel(true);}
 }
@@ -9809,13 +9815,12 @@ function apxNetTick(dt) {
       n.lat = target.lat; n.speed = target.speed; n.v = target.speed; n.steer = target.steer;
       n.throttle = target.throttle; n.brake = target.brake; n.hb = target.hb; n.drs = target.drs;
       n.gear = target.gear; const compoundChanged=n.comp!==target.comp;n.comp = target.comp; n.wear = target.wear;if(compoundChanged)syncCompoundVisualsForRacer(n);
-      n.finished = target.finished; n.finishTime = target.finishTime; n.trackLimitWarnings = target.trackLimitWarnings;
-      n.timePenalty = target.timePenalty; n.pitT = target.pitT;
+      if(apxNet.phase!=='finished'){n.finished = target.finished; n.finishTime = target.finishTime;n.timePenalty = target.timePenalty;} n.trackLimitWarnings = target.trackLimitWarnings; n.pitT = target.pitT;
       n.brakeT = target.brake > 0.15 ? 0.2 : 0;
     }
     const latest = list[list.length - 1];
     if (latest && now - latest.at > 2600 && !n.finished) n.online = false;
-    if(state===ST.FINISHED&&player.finished&&n.finished&&!apxNet.resultUpdated){apxNet.resultUpdated=true;finalPos=standings().indexOf(player)+1;const el=$('fPos');if(el)el.textContent=finalPos+'º';renderClass();if(apx.screen==='results'){apxSnapshot();apxRender();}}
+    if(apxNet.phase==='finished')apxNetFinalizeResult();
   }
 }
 function apxRaceControlBuildHud() {
