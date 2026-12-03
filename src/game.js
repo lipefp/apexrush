@@ -1,7 +1,8 @@
-import {differentialFactors} from './physics/differential.js';
+import {tyreSetupCalibration,tyreSetupFactors,tyreWearAt,tyreHeatAt} from "./physics/tyre-setup.js";
+import {QUALIFYING_FORMATS,QUALIFYING_BREAKS,createQualiLap,invalidateQualiLap,crossQualiLine,rankQuali,knockout,finalQualiOrder,storeQualiTime} from "./core/qualifying.js";
 import {suspensionCalibration,suspensionFactors,suspensionVisual,NEUTRAL_SUSPENSION} from './physics/suspension-setup.js';
-import {QUALIFYING_FORMATS,QUALIFYING_BREAKS,createQualiLap,invalidateQualiLap,crossQualiLine,rankQuali,knockout,finalQualiOrder,storeQualiTime} from './core/qualifying.js';
-import {SETUP_SCHEMA,setupValue,normalizeSetup,aeroAtSpeed,pressureGrip,topSpeedFactor,wearFactor,brakePressureFactor,engineBrakeFactor} from "./physics/setup-engine.js";
+import {differentialFactors} from './physics/differential.js';
+import {SETUP_SCHEMA,setupValue,normalizeSetup,setSetupParameter,PRESSURE_KEYS,aeroAtSpeed,pressureGrip,topSpeedFactor,wearFactor,brakePressureFactor,engineBrakeFactor} from "./physics/setup-engine.js";
 import {clockSync,interpolatePose} from "./net/sync.js";
 import {createSessionLifecycle,resetDriverSession} from "./core/session-lifecycle.js";
 import {createCockpitArms} from "./animation/cockpit-arms.js";
@@ -2683,7 +2684,9 @@ function stepPlayer(dt, thr, brk, steerIn, hb, ersReq) {
   p.differentialMeasured=differential;
   const suspension=suspensionFactors(suspensionCalibration(SETUP),sp,steerIn,p.drivingLoad.lateralG,p.kerb,p.offroad);
   p.suspensionMeasured=suspension;
-  const baseGrip = (G0 + G1 * sp) * gripMul(p,meanTempGrip) * pressureGrip(SETUP) * aero.mean * (p.offroad ? 0.55 : 1);
+  const tyreTuning=tyreSetupFactors(tyreSetupCache,sp,steerIn,p.drivingLoad.lateralG);
+  p.tyreSetupMeasured=tyreTuning;
+  const baseGrip = (G0 + G1 * sp) * gripMul(p,meanTempGrip) * aero.mean * (p.offroad ? 0.55 : 1);
   // Transferência de carga e limite combinado: acelerar/frear também consome parte
   // da capacidade do pneu que poderia ser usada para contornar a curva.
   const brakeDemand = clamp((brake * BRAKE * brakePressureFactor(SETUP)) / Math.max(baseGrip, 1), 0, 0.92);
@@ -2701,7 +2704,7 @@ function stepPlayer(dt, thr, brk, steerIn, hb, ersReq) {
   // A média térmica já está incluída no baseGrip.
   const frontTyreFactor=frontTempGrip / meanTempGrip * axleWearGrip(0, 1);
   const rearTyreFactor=rearTempGrip / meanTempGrip * axleWearGrip(2, 3);
-  gripFront *= frontTyreFactor * aero.front / aero.mean; gripRear *= rearTyreFactor * aero.rear / aero.mean;
+  gripFront *= frontTyreFactor * aero.front / aero.mean * tyreTuning.front; gripRear *= rearTyreFactor * aero.rear / aero.mean * tyreTuning.rear;
   // Sem ABS, a frente perde capacidade lateral quando os pneus começam a travar.
   if (!wheelSt.abs) gripFront *= 1 - brake * 0.18;
   // Acelerar cedo em curva descarrega a frente e aumenta gradualmente o subesterço.
@@ -2719,7 +2722,7 @@ function stepPlayer(dt, thr, brk, steerIn, hb, ersReq) {
   // freando a frente carrega e o carro entra melhor; acelerando forte no meio da curva ele sai de frente
   const trailBrakeEntry = brake > 0.1 && sp > 15 ? 0.06 * clamp(brake, 0, 1) : 0;
   const powerUndersteer = 0.035 * earlyThrottle * steeringLoad * cornerSpeed;
-  const load = (1 + trailBrakeEntry - powerUndersteer) * differential.yaw;
+  const load = (1 + trailBrakeEntry - powerUndersteer) * differential.yaw * tyreTuning.yaw;
   const rDes = yawTarget(p.steer,sp,grip,RMIN,load,vf<0);
   const tau = 0.05 + 0.11 * hs;                                                    // inércia de giro: maior em alta
   p.yawR = (p.yawR || 0) + (rDes - (p.yawR || 0)) * Math.min(1, dt / tau * suspension.yawResponse);
@@ -2766,7 +2769,7 @@ function stepPlayer(dt, thr, brk, steerIn, hb, ersReq) {
       const brakeCornerFactor = Math.sqrt(Math.max(0.45, 1 - lateralUse * lateralUse * 0.45));
       const frontLoadShare = clamp(0.52 + 0.08 * brakeDemand, 0.52, 0.61);
       const frontBrakeShare = clamp((Number(brakeBias) || 56) / 100, 0.45, 0.60);
-      const brakeBalanceFactor = brakeBalanceLimit(frontLoadShare,frontBrakeShare,frontTyreFactor * aero.front / aero.mean * suspension.front,rearTyreFactor * aero.rear / aero.mean * suspension.rear);
+      const brakeBalanceFactor = brakeBalanceLimit(frontLoadShare,frontBrakeShare,frontTyreFactor * aero.front / aero.mean * suspension.front * tyreTuning.frontBrake,rearTyreFactor * aero.rear / aero.mean * suspension.rear * tyreTuning.rearBrake);
       const tyreBrakeLimit = baseGrip * brakeBalanceFactor * (wheelSt.abs ? 0.99 : 0.84) * brakeCornerFactor;
       const actualBrake = Math.min(requestedBrake, tyreBrakeLimit) * mech.brake;
       p.brakeDemandMeasured=requestedBrake; p.brakeActualMeasured=actualBrake;
@@ -2812,14 +2815,14 @@ function stepPlayer(dt, thr, brk, steerIn, hb, ersReq) {
   // Desgaste por roda: curvas castigam o lado externo, frenagem a dianteira e tração a traseira.
   // Derrapagem, zebras, freio de mão e grama aumentam a degradação total.
   if (started && !p.finished) {
-    const baseWearStep = tyreRate(p.comp) * dt * setupWear() *
+    const baseWearStep = tyreRate(p.comp) * dt *
       (0.005 * sp / VMAX + 0.0009 * Math.abs(vl) + (p.kerb ? 0.006 : 0) + (hb && sp > 8 ? 0.012 : 0) + (p.offroad && sp > 8 ? 0.003 : 0));
     for (let wi = 0; wi < 4; wi++) {
       const isFront = wi < 2;
       const cornerFactor = wheelCornerWear(p.drivingLoad.lateralG,wi);
       const axleFactor = isFront ? 1 + 0.25 * brake : 1 + 0.22 * throttle;
       const abuseFactor = 1 + (p.kerb ? 0.035 : 0) + (p.offroad && sp > 8 ? 0.08 : 0) + (hb && sp > 8 ? 0.12 : 0);
-      tireWear4[wi] = clamp(tireWear4[wi] + baseWearStep * cornerFactor * axleFactor * abuseFactor, 0, 1);
+      tireWear4[wi] = clamp(tireWear4[wi] + baseWearStep * cornerFactor * axleFactor * abuseFactor * tyreWearAt(tyreSetupCache,wi), 0, 1);
     }
     p.wear = averageTireWear4();
   }
@@ -2875,7 +2878,7 @@ function stepPlayer(dt, thr, brk, steerIn, hb, ersReq) {
   const onLane = pl !== null && lat * PIT_SIDE > 0 && Math.abs(al - pl) < PIT_LW + 0.4;
   p.offroad = al > HW + KERB + 0.4 && !onLane;
   // Só conta quando o carro inteiro já ultrapassou as zebras e ficou fora por tempo suficiente.
-  raceControlUpdateRacer(p, !onLane && raceControlCarFullyOutside(p, p.idx), dt, true);
+  raceControlUpdateRacer(p, !onLane && raceControlCarFullyOutside(p, p.idx), dt, true, onLane);
   // limitador de 80 km/h no pitlane
   const inLim = onLane && rr > PITL.Z0 && rr < PITL.Z1;
   if (inLim) {
@@ -6699,7 +6702,7 @@ function stepSessionSystems(dt) {
     lateralLoad * (outside===1 ? 7.5 : 2) + throttleLoadTyre * 5
   ];
   for (let i = 0; i < 4; i++) {
-    const targetTemp = clamp(62 + sp * 0.42 + slip * 1.25 + wheelLoads[i] + wetOffset - (player.offroad ? 8 : 0), 42, 122);
+    const targetTemp = clamp(62 + sp * 0.42 + slip * 1.25 + wheelLoads[i] + tyreHeatAt(tyreSetupCache,i) * clamp(sp/15,0,1) + wetOffset - (player.offroad ? 8 : 0), 42, 122);
     const response = targetTemp > tireTemp4[i] ? 0.10 : (wet ? 0.13 : 0.065);
     tireTemp4[i] += (targetTemp - tireTemp4[i]) * Math.min(1, response * dt);
   }
