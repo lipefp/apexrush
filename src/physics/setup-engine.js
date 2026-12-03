@@ -4,7 +4,11 @@ export const SETUP_SCHEMA = Object.freeze({
   fw:Object.freeze({min:1,max:11,default:6}), rw:Object.freeze({min:1,max:11,default:6}),
   tp:Object.freeze({min:19,max:26,default:22}), bb:Object.freeze({min:45,max:60,default:56}),
   bp:Object.freeze({min:70,max:100,default:100}), eb:Object.freeze({min:1,max:10,default:5}),
-  dp:Object.freeze({min:10,max:100,default:50}), dc:Object.freeze({min:10,max:100,default:40})
+  dp:Object.freeze({min:10,max:100,default:50}), dc:Object.freeze({min:10,max:100,default:40}),
+  sf:Object.freeze({min:1,max:20,default:10}), sr:Object.freeze({min:1,max:20,default:10}),
+  af:Object.freeze({min:1,max:15,default:8}), ar:Object.freeze({min:1,max:15,default:8}),
+  hf:Object.freeze({min:20,max:50,default:35}), hr:Object.freeze({min:30,max:80,default:55}),
+  sc:Object.freeze({min:1,max:10,default:5}), se:Object.freeze({min:1,max:10,default:5})
 });
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 export function setupValue(key,value){

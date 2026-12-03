@@ -1,4 +1,5 @@
 import {differentialFactors} from './physics/differential.js';
+import {suspensionCalibration,suspensionFactors,suspensionVisual,NEUTRAL_SUSPENSION} from './physics/suspension-setup.js';
 import {SETUP_SCHEMA,setupValue,normalizeSetup,aeroAtSpeed,pressureGrip,topSpeedFactor,wearFactor,brakePressureFactor,engineBrakeFactor} from "./physics/setup-engine.js";
 import {clockSync,interpolatePose} from "./net/sync.js";
 import {createSessionLifecycle,resetDriverSession} from "./core/session-lifecycle.js";
@@ -2669,6 +2670,8 @@ function stepPlayer(dt, thr, brk, steerIn, hb, ersReq) {
   const aero = aeroAtSpeed(SETUP,sp);
   const differential = differentialFactors(SETUP,sp,throttle,brake,steerIn,p.drivingLoad.lateralG,vf<0);
   p.differentialMeasured=differential;
+  const suspension=suspensionFactors(suspensionCalibration(SETUP),sp,steerIn,p.drivingLoad.lateralG,p.kerb,p.offroad);
+  p.suspensionMeasured=suspension;
   const baseGrip = (G0 + G1 * sp) * gripMul(p,meanTempGrip) * pressureGrip(SETUP) * aero.mean * (p.offroad ? 0.55 : 1);
   // Transferência de carga e limite combinado: acelerar/frear também consome parte
   // da capacidade do pneu que poderia ser usada para contornar a curva.
@@ -2696,7 +2699,7 @@ function stepPlayer(dt, thr, brk, steerIn, hb, ersReq) {
   const steeringLoad = clamp((Math.abs(steerIn) - 0.12) / 0.78, 0, 1);
   const cornerSpeed = clamp(sp / 22, 0.25, 1);
   gripFront *= 1 - 0.12 * earlyThrottle * steeringLoad * cornerSpeed;
-  gripFront *= mech.front; gripRear *= mech.rear * differential.rearGrip;
+  gripFront *= mech.front * suspension.front; gripRear *= mech.rear * differential.rearGrip * suspension.rear;
   const grip = gripFront;
   p.gripFrontMeasured=gripFront; p.gripRearMeasured=gripRear;
   // DIREÇÃO (estilo F1 no teclado): ângulo limitado ao ponto de aderência máxima, guinada com inércia,
@@ -2708,7 +2711,7 @@ function stepPlayer(dt, thr, brk, steerIn, hb, ersReq) {
   const load = (1 + trailBrakeEntry - powerUndersteer) * differential.yaw;
   const rDes = yawTarget(p.steer,sp,grip,RMIN,load,vf<0);
   const tau = 0.05 + 0.11 * hs;                                                    // inércia de giro: maior em alta
-  p.yawR = (p.yawR || 0) + (rDes - (p.yawR || 0)) * Math.min(1, dt / tau);
+  p.yawR = (p.yawR || 0) + (rDes - (p.yawR || 0)) * Math.min(1, dt / tau * suspension.yawResponse);
   // alinhamento (efeito do cáster): se o carro escorrega, o bico procura a direção do movimento
   { const rx0 = fz, rz0 = -fx, vl0 = p.vx * rx0 + p.vz * rz0, vf0 = p.vx * fx + p.vz * fz;
     const slide = Math.sign(vl0) * Math.max(0, Math.abs(vl0) - grip / 12);   // só a parte que passa do que o pneu segura
@@ -2752,7 +2755,7 @@ function stepPlayer(dt, thr, brk, steerIn, hb, ersReq) {
       const brakeCornerFactor = Math.sqrt(Math.max(0.45, 1 - lateralUse * lateralUse * 0.45));
       const frontLoadShare = clamp(0.52 + 0.08 * brakeDemand, 0.52, 0.61);
       const frontBrakeShare = clamp((Number(brakeBias) || 56) / 100, 0.45, 0.60);
-      const brakeBalanceFactor = brakeBalanceLimit(frontLoadShare,frontBrakeShare,frontTyreFactor * aero.front / aero.mean,rearTyreFactor * aero.rear / aero.mean);
+      const brakeBalanceFactor = brakeBalanceLimit(frontLoadShare,frontBrakeShare,frontTyreFactor * aero.front / aero.mean * suspension.front,rearTyreFactor * aero.rear / aero.mean * suspension.rear);
       const tyreBrakeLimit = baseGrip * brakeBalanceFactor * (wheelSt.abs ? 0.99 : 0.84) * brakeCornerFactor;
       const actualBrake = Math.min(requestedBrake, tyreBrakeLimit) * mech.brake;
       p.brakeDemandMeasured=requestedBrake; p.brakeActualMeasured=actualBrake;
@@ -9367,7 +9370,7 @@ console.info('[Apex Rush V18] Driver Display do volante redesenhado e sincroniza
   panel.id = 'apxV20Diag';
   panel.setAttribute('aria-label', 'Monitor técnico Apex Rush');
   panel.innerHTML = `
-    <div class="v20d-head"><div class="v20d-title">APEX RUSH · V12.9</div><div class="v20d-actions"><button type="button" data-v20="copy">COPIAR</button><button type="button" data-v20="close">FECHAR</button></div></div>
+    <div class="v20d-head"><div class="v20d-title">APEX RUSH · V12.10</div><div class="v20d-actions"><button type="button" data-v20="copy">COPIAR</button><button type="button" data-v20="close">FECHAR</button></div></div>
     <div class="v20d-grid">
       <div class="v20d-card"><div class="v20d-label">FPS médio</div><div class="v20d-value" data-v20="fps">—</div><div class="v20d-sub" data-v20="low">5% low aprox. —</div></div>
       <div class="v20d-card"><div class="v20d-label">Frame time</div><div class="v20d-value" data-v20="frame">—</div><div class="v20d-sub" data-v20="avg">média —</div></div>
@@ -9414,8 +9417,8 @@ console.info('[Apex Rush V18] Driver Display do volante redesenhado e sincroniza
     const p95 = sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] : 0;
     const gl = renderer.getContext();
     const data = {
-      version: 'V12.9 Transmission Alpha',
-      setup:{...SETUP,bb:brakeBias,aeroAt216:aeroAtSpeed(SETUP,60),brakePressure:brakePressureFactor(SETUP),engineBrake:engineBrakeFactor(SETUP),differential:player.differentialMeasured??differentialFactors(SETUP,0,0,0,0,0)},
+      version: 'V12.10 Suspension Dynamics Alpha',
+      setup:{...SETUP,bb:brakeBias,aeroAt216:aeroAtSpeed(SETUP,60),brakePressure:brakePressureFactor(SETUP),engineBrake:engineBrakeFactor(SETUP),differential:player.differentialMeasured??differentialFactors(SETUP,0,0,0,0,0),suspension:player.suspensionMeasured??suspensionFactors(suspensionCalibration(SETUP),0,0,0)},
       multiplayer:{phase:apxNet.phase,connected:apxNet.connected,players:apxNet.players.length,sent:apxNet.sent,received:apxNet.received,...apxNet.clock.report()},
       capturedAt: new Date().toISOString(),
       state: state, camera: camMode, car: CAR_MODEL,
@@ -9651,7 +9654,7 @@ function apxNetConnect(createRoom) {
     ws.addEventListener('open', () => {
       if(apxNet.ws!==ws)return;
       ws.send(JSON.stringify({type:'ping',sent:Date.now()}));
-      ws.send(JSON.stringify({ type: 'join',version:'12.9', create: !!createRoom, room, name: apxNet.name, track: TRACK_IDX, laps: LAPS,team:selectedTeam }));
+      ws.send(JSON.stringify({ type: 'join',version:'12.10', create: !!createRoom, room, name: apxNet.name, track: TRACK_IDX, laps: LAPS,team:selectedTeam }));
     });
     ws.addEventListener('message', ev => {
       if(apxNet.ws!==ws)return;
@@ -10275,6 +10278,6 @@ const mfd=createMfd(mfdRoot,{
  closeOther(){document.getElementById('v66PitCommands')?.classList.remove('open');}
 });
 const resetRaceBeforeMfd=resetRace;resetRace=function(...args){mfd.setOpen(false);window.__v66NextTyre=null;wheelSt.box=false;return resetRaceBeforeMfd(...args);};
-window.__APEX_RUSH_VERSION__='V12.9 Transmission Alpha';
+window.__APEX_RUSH_VERSION__='V12.10 Suspension Dynamics Alpha';
 resetRace();showUI();window.__apxModuleComplete=true;last=performance.now();requestAnimationFrame(frame);
 /*<END>*/

@@ -4,7 +4,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from aiohttp import web
 
-VERSION = '12.9'
+VERSION = '12.10'
 TRACKS = [5,5,3,3,3,2,3,3,3,3]
 COLORS = ['#e15a45','#53a6ee']
 ROOT = Path(__file__).resolve().parent.parent
@@ -65,7 +65,7 @@ class Hub:
                 if kind=='ping' and number(m.get('sent'),0,1e15):
                     await self.send(ws,{'type':'pong','sent':m['sent'],'serverAt':now()});continue
                 if kind=='join' and r is None:
-                    if m.get('version')!=VERSION: await error('Versao de rede incompatível. Use V12.9.');break
+                    if m.get('version')!=VERSION: await error('Versao de rede incompatível. Use V12.10.');break
                     track=m.get('track');laps=m.get('laps');name=m.get('name')
                     if not integer(track,0,len(TRACKS)-1) or not integer(laps,1,10) or laps!=TRACKS[track] or not isinstance(name,str): await error('Configuração inválida.');break
                     name=''.join(c for c in name if c.isprintable() and c not in '<>&\"\'').strip()[:24] or 'Piloto'
