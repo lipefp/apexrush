@@ -5,15 +5,15 @@ anterior ao que está verificado em `docs/CHANGELOG.md`.
 
 **Importante sobre a numeração:** o último commit registrado no GitHub antes
 desta atualização foi a **V40 — Individual Tyre Wear**. Durante o
-desenvolvimento a numeração foi reorganizada, e a versão atual **V12.9 —
-Transmission Alpha** é posterior à V40, não uma regressão. A mudança de
+desenvolvimento a numeração foi reorganizada, e a versão atual **V12.10 —
+Suspension Dynamics Alpha** é posterior à V40, não uma regressão. A mudança de
 esquema de versionamento reflete uma nova etapa do projeto (migração para
 Vite/ES Modules, assets externos, física em passo fixo), não uma perda de
 trabalho.
 
 ## O que é verificado vs. relatado
 
-- `docs/CHANGELOG.md` (V10.1 → V12.9): texto técnico original presente nos
+- `docs/CHANGELOG.md` (V10.1 → V12.10): texto técnico original presente nos
   READMEs de cada snapshot entregue, verbatim. Cada entrada já documenta o
   que mudou, o que foi testado e o que ficou pendente.
 - Este arquivo, para a fase V5.5 → V6.12 e V7.0 → V9.x: relato do autor
@@ -64,8 +64,9 @@ documentado em `docs/CHANGELOG.md` (extraído dos READMEs reais de cada
 entrega): materiais PBR, iluminação HDRI, animações Mixamo, volante,
 retrovisores, danos estruturais, IA competitiva, ciclo de vida de sessão,
 na V12.7 o multiplayer por salas, na V12.8 o setup do carro (asas por
-eixo, pressão máxima de freio, freio-motor) e, na V12.9, o diferencial em
-aceleração/desaceleração.
+eixo, pressão máxima de freio, freio-motor), na V12.9 o diferencial em
+aceleração/desaceleração e, na V12.10, a suspensão por eixo (molas,
+barras, altura nominal e amortecimento).
 
 ## Evolução em números (relato do autor, não medição controlada)
 
@@ -80,20 +81,22 @@ aceleração/desaceleração.
 
 ## Estado atual
 
-**Versão:** V12.9 — Transmission Alpha (02/12/2026). Produção segue na
-V12.7 até as entregas serem homologadas.
+**Versão:** V12.10 — Suspension Dynamics Alpha (03/12/2026). Produção
+segue na V12.7 até as entregas serem homologadas.
 **Multiplayer:** salas privadas, convite por link, 1×1, largada
 sincronizada, hospedado em `apexrush.duckdns.org` (Oracle Cloud + Caddy).
-Protocolo bumped para 12.9 — clientes nas versões anteriores precisam
+Protocolo bumped para 12.10 — clientes nas versões anteriores precisam
 recarregar.
 **Setup:** asas por eixo (aero independente), pressão dos pneus, balanço e
 pressão máxima de freio, freio-motor, diferencial em aceleração/
-desaceleração — oito parâmetros validados em `src/physics/setup-engine.js`
-e `src/physics/differential.js`.
+desaceleração, suspensão por eixo (molas, barras, altura nominal,
+amortecimento) — dezesseis parâmetros validados em
+`src/physics/setup-engine.js`, `src/physics/differential.js` e
+`src/physics/suspension-setup.js`.
 **Pendente:** validação autoritativa do setup no servidor, colisão entre
 jogadores online, classificação centralizada no servidor, reconexão
-automática, sincronização completa de danos, anticheat, suspensão
-dinâmica, pressões individuais por pneu.
+automática, sincronização completa de danos, anticheat, pressões
+individuais por pneu.
 
 ## Roadmap
 
@@ -104,7 +107,7 @@ Ver `docs/SPRINT-2026-12-02-a-09.md` para o planejamento diário até
 |---|---|---|
 | V12.8 | Setup foundation (asas por eixo, freio, freio-motor) | Publicado e testado |
 | V12.9 | Transmission — diferencial em aceleração/desaceleração | Publicado e testado |
-| V12.10 | Suspension — molas, barras, altura, zebras e contato | Planejado |
+| V12.10 | Suspension — molas, barras, altura, zebras e contato | Publicado e testado |
 | V12.11 | Tyre Setup — pressões individuais, temperatura/desgaste | Planejado |
 | V12.12 | Garage — presets, salvar por circuito, exportar/importar | Planejado |
 | V12.13 | Online Stability — regras de setup na sala, reconexão | Planejado |

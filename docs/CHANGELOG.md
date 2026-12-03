@@ -4,7 +4,7 @@ Histórico técnico verificado, extraído do conteúdo real do README e dos
 registros de cada versão (sem reconstrução ou invenção). Ordem cronológica,
 da mais antiga para a mais recente.
 
-> Cobre V10.1 até V12.9. Versões anteriores (fase V5.x–V9.x) não têm
+> Cobre V10.1 até V12.10. Versões anteriores (fase V5.x–V9.x) não têm
 > snapshot disponível neste repositório para verificação linha a linha —
 > ver `docs/VERSION_HISTORY.md` para o relato do autor sobre essa fase.
 
@@ -147,6 +147,22 @@ O servidor de multiplayer existente não faz parte deste pacote. O Dockerfile n�
 - Sincronização autoritativa de multiplayer, validação de replay e ranking, testes de colisões e de 60 FPS em hardware real.
 
 Não considerar uma versão pública final sem testar essas áreas. O código legado permanece por compatibilidade; não foi substituído integralmente.
+
+---
+
+# Apex Rush V12.10 — Suspension Dynamics Alpha
+
+## Suspensão
+- Base: V12.9 Transmission Alpha. Produção continua em V12.7.
+- Oito novos parâmetros: molas dianteira/traseira (`sf`/`sr`, 1–20, padrão 10/10), barras dianteira/traseira (`af`/`ar`, 1–15, padrão 8/8), altura nominal dianteira/traseira (`hf`/`hr`, 20–50/30–80 mm, padrão 35/55) e amortecimento em compressão/extensão (`sc`/`se`, 1–10, padrão 5/5).
+- `src/physics/suspension-setup.js`: modelo relativo de suspensão por eixo, sem solver de curso ou força em cada roda. Altura nominal é um fator de referência aerodinâmica aproximado, não altera a altura geométrica real. Fatores neutros são exatamente 1.
+- Integração no `stepPlayer` (aderência por eixo, resposta de guinada, balanço de frenagem) e na suspensão visual de cada roda (mola, amortecimento, arfagem e rolagem).
+- Garagem com oito novos controles agrupados em um painel retrátil "Suspensão e altura". Persistência em `apex_cfg`, defaults e validação para saves antigos.
+- Servidor e cliente passam ao protocolo 12.10. Não misturar versões.
+
+## Testes
+- `npm test`: 30 scripts aprovados. Teste adicional de 360 cenários neutros, efeitos limitados por eixo, simetria e proxy de altura/amortecimento.
+- `python3 tests/online-server.py` e `node --check src/game.js`: aprovados.
 
 ---
 
