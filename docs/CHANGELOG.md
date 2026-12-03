@@ -4,7 +4,7 @@ Histórico técnico verificado, extraído do conteúdo real do README e dos
 registros de cada versão (sem reconstrução ou invenção). Ordem cronológica,
 da mais antiga para a mais recente.
 
-> Cobre V10.1 até V12.8. Versões anteriores (fase V5.x–V9.x) não têm
+> Cobre V10.1 até V12.9. Versões anteriores (fase V5.x–V9.x) não têm
 > snapshot disponível neste repositório para verificação linha a linha —
 > ver `docs/VERSION_HISTORY.md` para o relato do autor sobre essa fase.
 
@@ -147,6 +147,22 @@ O servidor de multiplayer existente não faz parte deste pacote. O Dockerfile n�
 - Sincronização autoritativa de multiplayer, validação de replay e ranking, testes de colisões e de 60 FPS em hardware real.
 
 Não considerar uma versão pública final sem testar essas áreas. O código legado permanece por compatibilidade; não foi substituído integralmente.
+
+---
+
+# Apex Rush V12.9 — Transmission Alpha
+
+## Diferencial
+- Base: V12.8 Setup Foundation Alpha. Produção continua em V12.7.
+- Dois novos parâmetros: `dp` (bloqueio em aceleração, 10–100%, padrão 50%) e `dc` (bloqueio em desaceleração, 10–100%, padrão 40%).
+- `src/physics/differential.js`: modelo relativo simcade de diferencial autoblocante, sem torque/velocidade angular por roda. Em curva, maior bloqueio em aceleração aumenta moderadamente a força de tração relativa e reduz a rotação e a capacidade lateral traseira; maior bloqueio em desaceleração reduz a rotação e aumenta a estabilidade lateral traseira. Não é uma calibração real de diferencial. Fatores neutros são exatamente 1.
+- Integração no `stepPlayer`, em guinada, força motriz e aderência traseira. A IA não recebe esse novo setup.
+- Garagem principal e fallback com os dois sliders e descrições. Persistência em `apex_cfg`, defaults e validação para saves antigos; F10 expõe os parâmetros e os fatores calculados no último passo físico.
+- Servidor e cliente passam ao protocolo 12.9. Não misturar versões.
+
+## Testes
+- `npm test`: 29 scripts aprovados. Teste adicional de 1.260 condições neutras e 2.520 combinações extremas, verificando limites, simetria, marcha a ré, reta sem carga lateral e efeitos qualitativos.
+- `python3 tests/online-server.py` e `node --check src/game.js`: aprovados.
 
 ---
 
