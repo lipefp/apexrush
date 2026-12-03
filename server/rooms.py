@@ -105,7 +105,9 @@ class Hub:
                         if not r: await error('Sala não encontrada.');break
                         if len(r['players'])>=2 or r['phase']!='lobby': await error('Sala cheia ou corrida em andamento.');break
                         if (track,laps)!=(r['track'],r['laps']): await error('Circuito diferente. Abra o link de convite da sala.');break
-                    slot=len(r['players']);p={'info':{'id':secrets.token_hex(8),'name':name,'role':'host' if slot==0 else 'guest','slot':slot,'color':COLORS[slot],'team':m.get('team') if integer(m.get('team'),0,5) else slot},'ready':False,'finished':False,'setup':setup,'snapshot':None,'result':None};r['players'][ws]=p
+                    slot=len(r['players']);
+                    if any(v['info']['name'].casefold()==name.casefold() for v in r['players'].values()): name=name[:20]+' (2)'
+                    p={'info':{'id':secrets.token_hex(8),'name':name,'role':'host' if slot==0 else 'guest','slot':slot,'color':COLORS[slot],'team':m.get('team') if integer(m.get('team'),0,5) else slot},'ready':False,'finished':False,'setup':setup,'snapshot':None,'result':None};r['players'][ws]=p
                     await self.send(ws,{'type':'welcome',**p['info'],'room':r['code'],'serverAt':now()});await self.state(r);continue
                 if not r or ws not in r['players']: continue
                 p=r['players'][ws]
@@ -126,8 +128,14 @@ class Hub:
                     if snap is None: continue
                     last_snapshot=t
                     if now()<r['startAt'] and (snap['speed']>1 or snap['finished']): continue
-                    p['finished']=p['finished'] or snap['finished'];snap['finished']=p['finished']
+                    if p['result'] is None and snap['finished']:
+                        if snap['finishTime']<=0 or snap['dist']<=0: continue
+                        p['result']={'finishTime':snap['finishTime'],'timePenalty':snap['timePenalty']}
+                    if p['result'] is not None:
+                        if p['finished'] and p['snapshot'] is not None: continue
+                        p['finished']=True;snap.update(p['result']);snap['finished']=True
                     p['snapshot']=snap
+                    # Commit one immutable revision before the first await; another socket may run while sending.
                     r['revision']+=1; revision=r['revision']; rows=classification(r)
                     complete=all(v['finished'] for v in r['players'].values())
                     if complete: r['phase']='finished'

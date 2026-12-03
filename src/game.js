@@ -9706,7 +9706,7 @@ function apxNetConnect(createRoom) {
       let msg; try { msg = JSON.parse(ev.data); } catch (e) { return; }
       if(msg.type==='pong'){apxNet.clock.sample(msg.sent,msg.serverAt,Date.now());return;}
       if (msg.type === 'welcome') {
-        apxNet.id = msg.id; apxNet.role = msg.role; apxNet.slot=msg.slot;apxNet.room=msg.room;apxNet.connected = true;apxNet.phase='lobby';
+        apxNet.id = msg.id;apxNet.name=apxNetSafeText(msg.name)||apxNet.name;if($('apxNetName'))$('apxNetName').value=apxNet.name; apxNet.role = msg.role; apxNet.slot=msg.slot;apxNet.room=msg.room;apxNet.connected = true;apxNet.phase='lobby';
         apxNet.ready = false; apxNet.raceStarted = false;apxNet.classification=[];apxNet.classificationRevision=-1;
         apxNetSetStatus('Conectado. Compartilhe o endereço e o código da sala com seu amigo.');
         apxNetUpdateRoomUI();
@@ -9743,7 +9743,7 @@ function apxNetConnect(createRoom) {
         apxNet.raceStarted = true; apxNet.ready = true;apxNet.resultUpdated=false;apxNet.startAt=msg.startAt;apxNet.phase='race';
         apxNet.setupMode=msg.setupMode;const driver=apxNet.players.find(p=>p.id===apxNet.id);if(driver&&TEAM_DEF[driver.team])selectedTeam=driver.team;apxNet.priorSetup=activeSetup();apxNet.lockedSetup=normalizeSetup(msg.setups?.[apxNet.id]);Object.assign(SETUP,apxNet.lockedSetup);brakeBias=SETUP.bb;refreshTyreSetup();apxFlaps();
         apxNetSetStatus('Largada sincronizada. Boa prova!');apxNetUpdateRoomUI();
-        try {window._champRace=false;window._careerRaceActive=false;apx.champBack=false;QUALI.active=false;raceMode='race';applyTeamToPlayer();weather.configure(0);wet=false;applyTimeOfDay('day');paintWeather();apxNetDuelGrid();apxOriginalStartRace();if(networkOpponent){networkOpponent.snapshots=[];networkOpponent.hasSnapshot=true;networkOpponent.renderReady=true;networkOpponent.online=true;networkOpponent.finished=false;networkOpponent.finishTime=0;networkOpponent.timePenalty=0;const slot=1-apxNet.slot,d=-(slot+1)*8,lat=QUALI_LAT(slot);sampleTrack(d,T);Object.assign(networkOpponent,{dist:d,s:mod(d,L),lat,x:T.x+T.nx*lat,z:T.z+T.nz*lat,h:Math.atan2(T.tx,T.tz),v:0,speed:0});networkOpponent.renderX=networkOpponent.x;networkOpponent.renderZ=networkOpponent.z;networkOpponent.renderH=networkOpponent.h;}} catch (e) { console.error('[Apex Rush Multiplayer] falha ao iniciar:', e);apxNetLeave();return; }
+        try {window._champRace=false;window._careerRaceActive=false;apx.champBack=false;QUALI.active=false;raceMode='race';applyTeamToPlayer();weather.configure(0);wet=false;applyTimeOfDay('day');paintWeather();apxNetDuelGrid();apxOriginalStartRace();player.name=apxNet.name;const me=apxNet.players.find(p=>p.id===apxNet.id);if(me)player.color=me.color;if(networkOpponent){networkOpponent.snapshots=[];networkOpponent.hasSnapshot=true;networkOpponent.renderReady=true;networkOpponent.online=true;networkOpponent.finished=false;networkOpponent.finishTime=0;networkOpponent.timePenalty=0;const slot=1-apxNet.slot,d=-(slot+1)*8,lat=QUALI_LAT(slot);sampleTrack(d,T);Object.assign(networkOpponent,{dist:d,s:mod(d,L),lat,x:T.x+T.nx*lat,z:T.z+T.nz*lat,h:Math.atan2(T.tx,T.tz),v:0,speed:0});networkOpponent.renderX=networkOpponent.x;networkOpponent.renderZ=networkOpponent.z;networkOpponent.renderH=networkOpponent.h;}} catch (e) { console.error('[Apex Rush Multiplayer] falha ao iniciar:', e);apxNetLeave();return; }
         apxNetShowPanel(false);
       } else if(msg.type==='classification'){
         if(apxNet.phase!=='finished'&&Number.isInteger(msg.revision)&&msg.revision>apxNet.classificationRevision&&Array.isArray(msg.rows)){apxNet.classificationRevision=msg.revision;apxNet.classification=msg.rows;}
@@ -9771,7 +9771,7 @@ function apxNetConnect(createRoom) {
     ws.addEventListener('error', () => apxNetSetStatus('Falha de conexão. Confira o endereço, a porta e o firewall.', true));
   } catch (e) { apxNetSetStatus(e.message || 'Não foi possível conectar.', true); }
 }
-function apxNetRestoreSetup(){if(apxNet.priorSetup){Object.assign(SETUP,apxNet.priorSetup);brakeBias=SETUP.bb;refreshTyreSetup();apxFlaps();apxNet.priorSetup=null;}apxNet.lockedSetup=null;}
+function apxNetRestoreSetup(){if(apxNet.priorSetup){Object.assign(SETUP,apxNet.priorSetup);brakeBias=SETUP.bb;refreshTyreSetup();apxFlaps();apxNet.priorSetup=null;}apxNet.lockedSetup=null;player.name='VOCÊ';player.color=TEAM_DEF[selectedTeam].css;}
 function apxNetFinalizeResult(){if(!player.finished||apxNet.phase!=='finished'||apxNet.resultUpdated)return;const row=apxNet.classification.find(r=>r.id===apxNet.id);if(!row)return;apxNet.resultUpdated=true;finalPos=row.position;player.finishTime=row.finishTime;player.timePenalty=row.penalty;const rival=apxNet.classification.find(r=>r.id!==apxNet.id);if(rival&&networkOpponent){networkOpponent.finished=rival.finished;networkOpponent.finishTime=rival.finishTime;networkOpponent.timePenalty=rival.penalty;} $('fPos').textContent=finalPos+'º';$('fTitle').textContent=finalPos===1?'Vitória!':'Corrida concluída';$('fPos').style.color=finalPos===1?'#ffd23a':'#ffffff';$('fTime').textContent=fmtTime(raceResultTime(player));renderClass();if(apx.screen==='results'){apxSnapshot();apxRender();}}
 function apxNetLeave(returnMenu=true) {
   const racing=apxNet.raceStarted;
