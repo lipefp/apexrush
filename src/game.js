@@ -1,5 +1,6 @@
 import {differentialFactors} from './physics/differential.js';
 import {suspensionCalibration,suspensionFactors,suspensionVisual,NEUTRAL_SUSPENSION} from './physics/suspension-setup.js';
+import {QUALIFYING_FORMATS,QUALIFYING_BREAKS,createQualiLap,invalidateQualiLap,crossQualiLine,rankQuali,knockout,finalQualiOrder,storeQualiTime} from './core/qualifying.js';
 import {SETUP_SCHEMA,setupValue,normalizeSetup,aeroAtSpeed,pressureGrip,topSpeedFactor,wearFactor,brakePressureFactor,engineBrakeFactor} from "./physics/setup-engine.js";
 import {clockSync,interpolatePose} from "./net/sync.js";
 import {createSessionLifecycle,resetDriverSession} from "./core/session-lifecycle.js";
@@ -2959,6 +2960,7 @@ function aiPitThreshold(a) {
 
 // ---------------------------------------------------------------- IA
 function stepAI(a, dt) {
+  if(QUALI.active&&QUALI.eliminated.has(a.name))return;
   v610TickDamage(a,dt); const mech=v610Effects(a);
   if (a.react > 0) { a.react -= dt; return; }
   if (a.stallT > 0) { a.stallT -= dt; a.v = Math.max(0, a.v - 40 * dt); a.latV = 0; return; }   // rodou e parou
@@ -3137,6 +3139,7 @@ function separateAIs() {
 // Colisão jogador x IA: separa os dois, remove a velocidade de aproximação e ambos perdem velocidade
 function collidePlayerAI(a) {
   const p = player;
+  if(QUALI.active&&(QUALI.eliminated.has(a.name)||QUALI.eliminated.has(p.name)))return;
   const dx0 = p.x - a.x, dz0 = p.z - a.z;
   if (dx0 * dx0 + dz0 * dz0 > 36) return;
   const pfx = Math.sin(p.h), pfz = Math.cos(p.h), afx = Math.sin(a.h), afz = Math.cos(a.h);
@@ -3183,6 +3186,7 @@ function collidePlayerAI(a) {
 
 // ---------------------------------------------------------------- Simulação
 function simulate(dt) {
+  if((QUALI.active&&QUALI.phase==='break')||(!QUALI.active&&QUALI.phase==='done'&&window.__apxPitSession?.kind==='quali'))return;
   if (!started) {
     // Pré-largada: o piloto pode acelerar para encher o motor, mas o carro
     // permanece travado no grid até as luzes se apagarem.
@@ -3218,7 +3222,8 @@ function simulate(dt) {
   for (let n = 0; n < steps; n++) {
     const p = player;
     p.slip = slipFor(p);
-    if (p.finished && !(window.__apxPitSession && window.__apxPitSession.kind==='race')) { inputGas = 0; inputBrake = p.vf > 1 ? 1 : 0; stepPlayer(h, 0, inputBrake, 0, false, false); } // após a bandeirada o carro só freia
+    if(QUALI.active&&QUALI.eliminated.has(p.name)){inputGas=inputBrake=0;}
+    else if (p.finished && !(window.__apxPitSession && window.__apxPitSession.kind==='race')) { inputGas = 0; inputBrake = p.vf > 1 ? 1 : 0; stepPlayer(h, 0, inputBrake, 0, false, false); } // após a bandeirada o carro só freia
     else if (p.pitT > 0) { inputGas = inputBrake = 0; stepPlayer(h, 0, 0, 0, false, false); p.vx = p.vz = 0; }
     else {
       // Leitura por eixo: gamepad só assume o eixo enquanto ele estiver sendo usado.
@@ -4954,98 +4959,102 @@ function stepSC(dt) {
 }
 
 // ---------------------------------------------------------------- QUALIFYING
-const QUALI = {
-  active: false,
-  session: 1,  // 1=Q1 2=Q2 3=Q3
-  timeLeft: 0,
-  times: {}, // { name: bestLap } (melhor volta geral)
-  sess: {},  // melhor volta da sessão atual
-  elimRounds: [],
-  eliminated: new Set(),
-};
-const QUALI_DURATION = [300, 240, 180]; // Q1 5min, Q2 4min, Q3 3min
-// 0 completa (Q1/Q2/Q3), 1 curta, 2 volta lançada (sessão única, sem eliminação)
-var qualiMode = (() => { try { const v = +localStorage.getItem('apex_qmode'); return v >= 0 && v <= 2 ? v : 0; } catch (e) { return 0; } })();
-const qDur = i => qualiMode === 1 ? [120, 90, 60][i] : qualiMode === 2 ? 180 : QUALI_DURATION[i];
-const qName = () => qualiMode === 2 ? 'Volta lançada' : 'Q' + QUALI.session;
-const QUALI_ELIM = [4, 2, 0];           // quantos eliminados por sessão (12 carros: 8 → 6 → Q3)
-
-function startQuali() {
+const QUALI = {active:false,session:1,timeLeft:0,phase:'idle',times:{},sess:{},rounds:[],eliminated:new Set(),laps:new Map(),pending:new Set(),field:[],finalTimes:{},breakLeft:0,grace:0,attempted:new Set(),playerSectors:[],playerAttempts:0};
+var qualiMode = (() => { try { const v=+localStorage.getItem('apex_qmode'); return Number.isInteger(v)&&v>=0&&v<=2?v:0; } catch(e){return 0;} })();
+const qDur=i=>QUALIFYING_FORMATS[qualiMode][i];
+const qName=()=>qualiMode===2?'VOLTA LANÇADA':'Q'+QUALI.session;
+const QUALI_ELIM=[4,2,0];
+function qualiResetRound(){
+  QUALI.sess=Object.create(null);QUALI.laps=new Map(QUALI.field.map(n=>[n,createQualiLap()]));QUALI.pending.clear();QUALI.attempted.clear();
+  bestLap=Infinity;secBest=Array(NSEC).fill(Infinity);secFastest=Array(NSEC).fill(Infinity);secStart=0;lastSecTime=-1;lastSecIdx=-1;pbT=0;
+  for(const r of racers){r._v66Best=Infinity;r._v66LapStart=null;r._v66LapIndex=Math.floor(r.dist/L);r.timePenalty=0;r.trackLimitWarnings=0;r._trackExitEvent=null;}
+}
+function startQuali(){
   if(apxNet.connected||apxNet.raceStarted){apxNetShowPanel(true);return;}
-  QUALI.active = true;
-  QUALI.session = 1;
-  QUALI.timeLeft = qDur(0);
-  QUALI.times = {}; QUALI.sess = {}; QUALI.elimRounds = []; QUALI_NEXT_GRID = null;
-  QUALI.eliminated.clear();
-  const b = $('qualiBanner'); if (b) b.style.display = 'flex';
-  updateQualiBanner();
-  startRace();
-  radio((qualiMode === 2 ? 'Volta lançada iniciada. ' : 'Qualificação Q1 iniciada. ') + Math.round(qDur(0) / 60 * 10) / 10 + ' minutos.', 'info', 8);
+  raceMode='quali';QUALI.active=false;QUALI_NEXT_GRID=null;startRace();
+  QUALI.active=true;QUALI.session=1;QUALI.phase='run';QUALI.timeLeft=qDur(0);QUALI.times=Object.create(null);QUALI.rounds=[];QUALI.eliminated.clear();QUALI.field=racers.map(r=>r.name);QUALI.finalTimes={};QUALI.playerSectors=Array(NSEC).fill(Infinity);QUALI.playerAttempts=0;
+  window.__apxSpawnTimedBox?.('quali');qualiResetRound();
+  const b=$('qualiBanner');if(b)b.style.display='flex';updateQualiBanner();radio(qName()+' iniciada. Saia do box para abrir volta.', 'info',8);
 }
-function updateQualiBanner() {
-  const ss = $('qualiSess'), qt = $('qualiTimer'), qi = $('qualiInfo');
-  if (ss) ss.textContent = qName();
-  if (qt) {
-    const m = Math.floor(QUALI.timeLeft / 60), s = Math.floor(QUALI.timeLeft % 60);
-    qt.textContent = m + ':' + s.toString().padStart(2,'0');
+function qualiInvalidate(r,reason){
+  const lap=QUALI.laps.get(r.name);if(!lap||!invalidateQualiLap(lap,reason))return;
+  if(r===player){showMsg('VOLTA INVALIDADA · '+reason,2.8);audio.beep(420,.12,.06);}
+  if(QUALI.phase==='flag'){QUALI.pending.delete(r.name);lap.start=null;}
+}
+function qualiCross(r,onLane,forward){
+  if(!QUALI.active||!['run','flag'].includes(QUALI.phase)||QUALI.eliminated.has(r.name))return;
+  const lap=QUALI.laps.get(r.name);if(!lap)return;
+  if(qualiMode===2&&QUALI.attempted.has(r.name)||QUALI.phase==='flag'&&!QUALI.pending.has(r.name))return;
+  const result=crossQualiLine(lap,{now:clock,dist:r.dist,length:L,maxSpeed:VMAX,canStart:QUALI.phase==='run'&&(qualiMode!==2||lap.start===null),onTrack:!onLane&&!raceControlCarFullyOutside(r,r===player?r.idx:r.i),forward});
+  if(result.kind==='ignored')return;
+  if(result.kind==='valid'||result.kind==='invalid'){
+    if(r===player)QUALI.playerAttempts++;
+    QUALI.pending.delete(r.name);QUALI.attempted.add(r.name);
+    if(storeQualiTime(QUALI.sess,r.name,result)){
+      storeQualiTime(QUALI.times,r.name,result);r._v66Best=QUALI.sess[r.name];
+      if(r===player){bestLap=QUALI.sess[r.name];result.sectors.forEach((v,i)=>{if(Number.isFinite(v)&&v>0){secBest[i]=Math.min(secBest[i],v);QUALI.playerSectors[i]=Math.min(QUALI.playerSectors[i],v);}});showMsg('VOLTA VÁLIDA · '+fmtTime(result.seconds),2.4);}
+    }else if(r===player)showMsg('VOLTA INVALIDADA · '+result.reason,2.6);
+    if(qualiMode===2)lap.start=null;
   }
-  if (qi) qi.textContent = (racers.length - QUALI.eliminated.size) + ' carros';
+  if(r===player){if(result.kind!=='outlap')r.lap++;else if(!r.lap)r.lap=1;lapStart=raceTime;}
 }
-function stepQuali(dt) {
-  if (!QUALI.active || state !== ST.PLAYING) return;
-  QUALI.timeLeft -= dt;
-  updateQualiBanner();
-  if (QUALI.timeLeft <= 30 && QUALI.timeLeft > 29.5) radio('30 segundos para o fim da ' + qName() + '.', 'info', 6);
-  if (QUALI.timeLeft <= 0) endQualiSession();
+function qualiAIProgress(a){
+  const lapIndex=Math.floor(a.dist/L);if(lapIndex>a._v66LapIndex)qualiCross(a,a.pitting||a.pitT>0,a.v>0);
+  a._v66LapIndex=lapIndex;
 }
-function recordQualiLap(racer, lapTime) {
-  if (!QUALI.active) return;
-  const name = racer.name;
-  if (!QUALI.sess[name] || lapTime < QUALI.sess[name]) QUALI.sess[name] = lapTime;
-  if (!QUALI.times[name] || lapTime < QUALI.times[name]) QUALI.times[name] = lapTime;
+function updateQualiBanner(){
+  const ss=$('qualiSess'),qt=$('qualiTimer'),qi=$('qualiInfo'),skip=$('qualiSkip');
+  const remaining=QUALI.phase==='break'?QUALI.breakLeft:QUALI.phase==='flag'?QUALI.grace:QUALI.timeLeft;
+  const total=Math.max(0,Math.ceil(remaining));
+  const label=QUALI.phase==='break'?'INTERVALO · '+qName():QUALI.phase==='flag'?qName()+' · BANDEIRADA':qName();
+  const lap=QUALI.laps.get(player.name);const info=QUALI.phase==='break'?'Próxima etapa em breve':QUALI.eliminated.has(player.name)?'ELIMINADO · acompanhe a sessão':QUALI.phase==='flag'?QUALI.pending.size+' voltas em andamento · limite de retorno':lap?.invalid?'VOLTA INVALIDADA':lap?.start!=null?'VOLTA RÁPIDA':(QUALI.field.length-QUALI.eliminated.size)+' carros · OUT LAP';
+  const timer=Math.floor(total/60)+':'+String(total%60).padStart(2,'0');
+  if(ss&&ss.textContent!==label)ss.textContent=label;if(qt&&qt.textContent!==timer)qt.textContent=timer;if(qi&&qi.textContent!==info)qi.textContent=info;
+  if(skip)skip.hidden=QUALI.phase!=='break';
 }
-// Os IAs não correm a classificação na pista: cada sessão sorteia uma volta pelo ritmo deles
-function simAIQuali() {
-  for (const a of ais) {
-    if (QUALI.eliminated.has(a.name)) continue;
-    if (window.__apxPitSession && window.__apxPitSession.kind==='quali') continue; // use actual timed AI laps
-    const lap = 82 - (a.def.skill * a.def.vmax - 0.72) * 45 + (Math.random() - 0.5) * 0.7 - (QUALI.session - 1) * 0.6;
-    recordQualiLap({ name: a.name }, lap);
+function stepQuali(dt){
+  if(!QUALI.active||state!==ST.PLAYING)return;
+  if(QUALI.phase==='break'){
+    QUALI.breakLeft=Math.max(0,QUALI.breakLeft-dt);
+    if(QUALI.breakLeft===0){QUALI.phase='run';QUALI.timeLeft=qDur(QUALI.session-1);clearKeys();window.__apxSpreadTimedAI?.();for(const a of ais)a._v66LapIndex=Math.floor(a.dist/L);radio(qName()+' iniciada.','info',6);}
+  }else if(QUALI.phase==='run'){
+    QUALI.timeLeft=Math.max(0,QUALI.timeLeft-dt);
+    if(QUALI.timeLeft===0){
+      QUALI.phase='flag';QUALI.grace=240;
+      QUALI.pending=new Set(QUALI.field.filter(n=>!QUALI.eliminated.has(n)&&QUALI.laps.get(n)?.start!=null&&!QUALI.laps.get(n).invalid));
+      radio('Bandeirada na '+qName()+'. Conclua a volta já iniciada.','info',6);
+    }
+  }else if(QUALI.phase==='flag'){
+    QUALI.grace=Math.max(0,QUALI.grace-dt);
+    if(!QUALI.pending.size||QUALI.grace===0)endQualiSession();
   }
-}
-function endQualiSession() {
-  if (QUALI.session >= 3 || qualiMode === 2) { endQuali(); return; }
-  const nElim = QUALI_ELIM[QUALI.session - 1];
-  simAIQuali();
-  const sorted = Object.entries(QUALI.sess).filter(e => !QUALI.eliminated.has(e[0])).sort((a, b) => a[1] - b[1]);
-  const toElim = sorted.slice(-nElim).map(e => e[0]);
-  for (const n of toElim) QUALI.eliminated.add(n);
-  QUALI.elimRounds.push(toElim);
-  QUALI.sess = {};
-  for(const a of ais){a._v66LapStart=null;if(QUALI.eliminated.has(a.name))a.wantPit=true;}
-  radio('Fim da Q' + QUALI.session + '. ' + toElim.join(', ') + ' eliminados.', 'info', 8);
-  QUALI.session++;
-  QUALI.timeLeft = qDur(QUALI.session - 1);
   updateQualiBanner();
-  radio('Q' + QUALI.session + ' começando.', 'info', 4);
 }
-function endQuali() {
-  simAIQuali();
-  QUALI.active = false;
-  const b = $('qualiBanner'); if (b) b.style.display = 'none';
-  // ordem final: Q3 pelos tempos da Q3; depois quem caiu na Q2 e na Q1 (melhor eliminado primeiro)
-  const q3 = Object.entries(QUALI.sess).filter(e => !QUALI.eliminated.has(e[0])).sort((a, b) => a[1] - b[1]).map(e => e[0]);
-  const rest = [...(QUALI.elimRounds[1] || []), ...(QUALI.elimRounds[0] || [])];
-  const order = [...q3, ...rest];
-  for (const n of Object.keys(QUALI.times)) if (!order.includes(n)) order.push(n);
-  QUALI_NEXT_GRID = order; window._champPole = order[0];
-  const pos = order.indexOf('VOCÊ') + 1;
-  let msg = '<b>CLASSIFICAÇÃO</b><br>';
-  order.forEach((n, i) => { msg += (i+1) + '. ' + n + (QUALI.times[n] ? ' ' + fmtTime(QUALI.times[n]) : '') + '<br>'; });
-  if (window.__apxPitSession && !window._champRace) { showMsg('CLASSIFICAÇÃO ENCERRADA · P' + (pos || '–') + '<br><small>Retorne ao box da equipe.</small>', 7); window.__apxPitSession.endRequested = true; return; }
-  msg += '<small>Você larga em ' + pos + 'º. Corrida em 8 s.</small>';
-  showMsg(msg, 8);
-  sessionLifecycle.later(() => { if (state === ST.PLAYING && !QUALI.active) { raceMode = 'race'; startRace(); } }, 8000);
+function endQualiSession(){
+  const eligible=QUALI.field.filter(n=>!QUALI.eliminated.has(n));
+  const last=QUALI.session>=QUALIFYING_FORMATS[qualiMode].length;
+  if(last){endQuali(rankQuali(eligible,QUALI.sess));return;}
+  const result=knockout(eligible,QUALI.sess,QUALI_ELIM[QUALI.session-1]);
+  QUALI.rounds.push({session:QUALI.session,times:{...QUALI.sess},eliminated:result.eliminated,order:result.order});
+  for(const n of result.eliminated){QUALI.eliminated.add(n);QUALI.finalTimes[n]=QUALI.sess[n]??Infinity;}
+  const previous=qName();QUALI.breakLeft=QUALIFYING_BREAKS[QUALI.session-1];QUALI.session++;QUALI.phase='break';QUALI.timeLeft=qDur(QUALI.session-1);
+  clearKeys();window.__apxSpawnTimedBox?.('quali');qualiResetRound();
+  showMsg(previous+' ENCERRADA · '+(QUALI.eliminated.has(player.name)?'ELIMINADO':'AVANÇOU')+'<br><small>Intervalo antes da '+qName()+'</small>',6);
+  radio('Fim da '+previous+'. '+result.eliminated.join(', ')+' eliminados.','info',8);
+}
+function endQuali(order){
+  if(!QUALI.active)return;
+  QUALI.rounds.push({session:QUALI.session,times:{...QUALI.sess},eliminated:[],order});
+  for(const n of order)QUALI.finalTimes[n]=QUALI.sess[n]??Infinity;
+  QUALI_NEXT_GRID=finalQualiOrder(order,QUALI.rounds.slice(0,-1));window._champPole=QUALI_NEXT_GRID[0];
+  QUALI.active=false;QUALI.phase='done';clearKeys();const b=$('qualiBanner');if(b)b.style.display='none';
+  const pos=QUALI_NEXT_GRID.indexOf(player.name)+1;showMsg('CLASSIFICAÇÃO ENCERRADA · P'+pos,3);
+  function completeQuali(){if(state===ST.PAUSED){sessionLifecycle.later(completeQuali,500);return;}if(state===ST.PLAYING&&!QUALI.active&&QUALI.phase==='done'&&QUALI_NEXT_GRID){
+    const grid=QUALI_NEXT_GRID.slice();
+    if(window._champRace){raceMode='race';startRace();}
+    else {apxSnapshot('quali');toMenu();QUALI_NEXT_GRID=grid;apxGo('results');}
+  }}
+  sessionLifecycle.later(() => { if (state === ST.PLAYING && !QUALI.active) completeQuali(); else if(state===ST.PAUSED)sessionLifecycle.later(completeQuali,500); },3000);
 }
 
 // showUI já foi atualizada acima para suportar ST_TEAM (10) e ST_REMAP (11)
@@ -6629,6 +6638,7 @@ function stepSessionSystems(dt) {
 
   // Qualifying
   stepQuali(dt);
+  if(QUALI.phase==='break'&&QUALI.active||QUALI.phase==='done'&&window.__apxPitSession?.kind==='quali')return;
 
   // Temperatura dos freios: a energia dissipada cresce bastante com a velocidade.
   // O fade é aplicado dentro do cálculo da força de frenagem, sem empurrar o carro.
@@ -6699,11 +6709,7 @@ window.addEventListener('keydown', e => {
 });
 
 // Hook de crossLine registrado após os objetos SC e QUALI estarem definidos
-window._onCrossLine = () => {
-  if (QUALI.active) {
-    if (!QUALI.times[player.name] || bestLap < QUALI.times[player.name]) QUALI.times[player.name] = bestLap;
-  }
-};
+window._onCrossLine = () => {};
 
 // ---------------------------------------------------------------- Garantir que btnAgain e btnRestart respeitem o estado
 $('btnAgain').removeEventListener('click', startRace);
@@ -8179,7 +8185,7 @@ function apxStart(mode) {
   try { applyTeamToPlayer(); } catch (e) {}
   if (camera.view && camera.view.enabled) camera.clearViewOffset();
   _apxInit = false;
-  if (mode === 'quali') startQuali(); else startRace();
+  if (mode === 'quali') startQuali(); else {QUALI.active=false;QUALI.phase='idle';raceMode='race';startRace();}
   if (wet) {                                     // largada na chuva: todo mundo de pneu de chuva
     const setC = (r, c) => { r.comp = c; syncCompoundVisualsForRacer(r); };
     ais.forEach((a, i) => setC(a, i % 2 ? 4 : 3));
@@ -9421,7 +9427,8 @@ console.info('[Apex Rush V18] Driver Display do volante redesenhado e sincroniza
     const p95 = sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] : 0;
     const gl = renderer.getContext();
     const data = {
-      version: 'V12.10 Suspension Dynamics Alpha',
+      version: 'V12.10.1 Qualifying Rules Alpha',
+      qualifying:{active:QUALI.active,phase:QUALI.phase,round:QUALI.session,timeLeft:QUALI.timeLeft,breakLeft:QUALI.breakLeft,eliminated:[...QUALI.eliminated],validTimes:{...QUALI.sess},playerLap:QUALI.active?QUALI.laps.get(player.name):null},
       setup:{...SETUP,bb:brakeBias,aeroAt216:aeroAtSpeed(SETUP,60),brakePressure:brakePressureFactor(SETUP),engineBrake:engineBrakeFactor(SETUP),differential:player.differentialMeasured??differentialFactors(SETUP,0,0,0,0,0),suspension:player.suspensionMeasured??suspensionFactors(suspensionCalibration(SETUP),0,0,0)},
       multiplayer:{phase:apxNet.phase,connected:apxNet.connected,players:apxNet.players.length,sent:apxNet.sent,received:apxNet.received,...apxNet.clock.report()},
       capturedAt: new Date().toISOString(),
@@ -10189,6 +10196,7 @@ window.__APEX_RUSH_VERSION__ = 'V6.1 Garage Atmosphere';
   const shuffled=ais.slice();for(let i=shuffled.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[shuffled[i],shuffled[j]]=[shuffled[j],shuffled[i]];}
   const parkedTeams=new Set([selectedTeam]);let onTrack=0;
   for(const a of shuffled){
+   if(QUALI.active&&(QUALI.phase==='break'||QUALI.eliminated.has(a.name))){a.dist=PITL.boxes[a.teamIndex];a.lat=PIT_SIDE*(PIT_LC+1.15);a.v=0;a.latV=0;a.pitting=true;a.boxDone=true;a.pitT=0;a.react=0;a.wantPit=false;placeAI(a);continue;}
    const park=parkedTeams.size<4 && !parkedTeams.has(a.teamIndex) && (parkedTeams.size===1 || Math.random()<.72);
    a.finished=false;a.finishTime=0;a.react=0;a.pitT=0;a.wantPit=false;a.latV=0;
    if(park){parkedTeams.add(a.teamIndex);a.dist=PITL.boxes[a.teamIndex];a.lat=PIT_SIDE*(PIT_LC+1.15);a.v=0;a.pitting=true;a.boxDone=true;a.pitBox=a.teamIndex;a._pl=Math.abs(a.lat);a.react=4+Math.random()*23;}
@@ -10196,13 +10204,14 @@ window.__APEX_RUSH_VERSION__ = 'V6.1 Garage Atmosphere';
    placeAI(a);a._v66LapStart=null;a._v66Best=Infinity;a._v66LapIndex=Math.floor(a.dist/L);
   }
  }
- function spawnBox(kind){const p=player,d=PITL.boxes[selectedTeam],lat=PIT_SIDE*(PIT_LC+1.15);sampleTrack(d,T);p.x=T.x+T.nx*lat;p.z=T.z+T.nz*lat;p.h=Math.atan2(T.tx,T.tz);p.dist=d;p.s=mod(d,L);p.lat=lat;p.idx=nearestIndex(p.x,p.z);p.cp=Math.min(NSEC-1,Math.floor(p.s/L*NSEC));p.lap=0;p.boxDone=true;p.inBox=true;p.inLim=true;p.vx=p.vz=p.vf=p.vl=p.v=0;p.pitT=0;camYaw=p.h;started=true;countT=4;lightsHideT=0; $('lights').className='hidden';for(const m of gantryLights)m.material=matLightOff;window.__apxPitSession={kind,timeLeft:kind==='practice'?1500:null,endRequested:false,parked:false};spreadSessionAI();pitBtn.classList.remove('hidden','request');pitBtn.textContent='ENCERRAR NO BOX';radio('Saia do box e siga o limite de 80 km/h.','info',7);}
- function launch(){if(apxNet.connected||apxNet.raceStarted){apxNetShowPanel(true);return;}if(!f26Template||!f26Template.userData.apxModularF1||!player.car.glbModel?.userData.apxModularF1||!ais.every(a=>a.car.glbModel?.userData.apxModularF1)){showMsg('MODELO MODULAR AINDA INDISPONÍVEL · aguarde o carregamento ou recarregue a página',4);return;}const chosen=mode;audio.init();blackout('EM DIREÇÃO À PISTA…',chosen==='race'?'Largada no grid':'Saindo do box da equipe',()=>{window._champRace=false;apx.champBack=false;raceMode=chosen;if(chosen!=='quali'){QUALI.active=false;const b=$('qualiBanner');if(b)b.style.display='none';}apxStart(chosen==='quali'?'quali':'race');if(state!==ST.PLAYING)return;if(chosen!=='race')spawnBox(chosen);else window.__apxV6RaceReturn=!apxNet.connected;});}
+ function spawnBox(kind){const p=player,d=PITL.boxes[selectedTeam],lat=PIT_SIDE*(PIT_LC+1.15);sampleTrack(d,T);p.x=T.x+T.nx*lat;p.z=T.z+T.nz*lat;p.h=Math.atan2(T.tx,T.tz);p.dist=d;p.s=mod(d,L);p.lat=lat;p.idx=nearestIndex(p.x,p.z);p.cp=Math.min(NSEC-1,Math.floor(p.s/L*NSEC));p.lap=0;p.boxDone=true;p.inBox=true;p.inLim=true;p.vx=p.vz=p.vf=p.vl=p.v=p.steer=p.yawR=0;p.pitT=0;p.finished=false;p._pitDuration=0;p._throttleFiltered=p._brakeFiltered=0;closePitOverlay();hideMechanics();camYaw=p.h;started=true;countT=4;lightsHideT=0; $('lights').className='hidden';for(const m of gantryLights)m.material=matLightOff;window.__apxPitSession={kind,timeLeft:kind==='practice'?1500:null,endRequested:false,parked:false};spreadSessionAI();pitBtn.classList.remove('hidden','request');pitBtn.textContent='ENCERRAR NO BOX';radio('Saia do box e siga o limite de 80 km/h.','info',7);}
+ window.__apxSpawnTimedBox=spawnBox;window.__apxSpreadTimedAI=spreadSessionAI;
+ function launch(){if(apxNet.connected||apxNet.raceStarted){apxNetShowPanel(true);return;}if(!f26Template||!f26Template.userData.apxModularF1||!player.car.glbModel?.userData.apxModularF1||!ais.every(a=>a.car.glbModel?.userData.apxModularF1)){showMsg('MODELO MODULAR AINDA INDISPONÍVEL · aguarde o carregamento ou recarregue a página',4);return;}const chosen=mode;audio.init();blackout('EM DIREÇÃO À PISTA…',chosen==='race'?'Largada no grid':'Saindo do box da equipe',()=>{window._champRace=false;apx.champBack=false;raceMode=chosen;if(chosen!=='quali'){QUALI.active=false;const b=$('qualiBanner');if(b)b.style.display='none';}apxStart(chosen==='quali'?'quali':'race');if(state!==ST.PLAYING)return;if(chosen==='practice'){raceMode='practice';spawnBox(chosen);}else if(chosen==='race')window.__apxV6RaceReturn=!apxNet.connected;});}
  document.addEventListener('click',e=>{if(!root.contains(e.target)||state!==ST.TITLE||busy)return;const el=e.target.closest('[data-v6-act],[data-v6-team],[data-v6-track],[data-v6-mode]');if(!el)return;const d=el.dataset;if(d.v6Team!=null)return selectTeam(+d.v6Team);if(d.v6Track!=null){apx.trackSel=+d.v6Track;const top=$('apxPanel').scrollTop,inner=root.querySelector('.ar-tracklist')?.scrollTop||0;apxRender();$('apxPanel').scrollTop=top;const list=root.querySelector('.ar-tracklist');if(list)list.scrollTop=inner;root.querySelector('[data-v6-track="'+apx.trackSel+'"]')?.focus({preventScroll:true});return;}if(d.v6Mode){mode=d.v6Mode;return apxRender();}const a=d.v6Act;if(a==='prev'||a==='next')return selectTeam(selectedTeam+(a==='prev'?-1:1));if(a==='multi')return apxNetShowPanel(true);if(a==='launch')return launch();if(a==='confirmTrack'){if(apxNet.connected){apxNetShowPanel(true);return;}if(apx.trackSel===TRACK_IDX)return apxGo('garage');cfgSave();try{localStorage.setItem('apex_track',String(apx.trackSel));localStorage.setItem('apex_v6_resume',String(apx.trackSel));}catch(err){console.warn(err);return;}return blackout('CARREGANDO CIRCUITO…','Preparando a garagem',()=>{const u=new URL(location.href);u.searchParams.delete('room');u.searchParams.delete('track');history.replaceState(null,'',u.href);location.reload();});}if(a)return apxGo(a);});
  window.addEventListener('keydown',e=>{if(state!==ST.TITLE||busy||!mainPages.has(apx.screen)||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;if(e.key==='Escape'){const back={teams:'menu',tracks:'teams',garage:'tracks'}[apx.screen];if(back){e.preventDefault();apxGo(back);}}else if(apx.screen==='teams'&&['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();selectTeam(selectedTeam+(e.key==='ArrowLeft'?-1:1));}else if(apx.screen==='tracks'&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();const delta={ArrowLeft:-1,ArrowRight:1,ArrowUp:-1,ArrowDown:1}[e.key];apx.trackSel=(apx.trackSel+delta+TRACKS.length)%TRACKS.length;const top=$('apxPanel').scrollTop;apxRender();$('apxPanel').scrollTop=top;root.querySelector('[data-v6-track="'+apx.trackSel+'"]')?.focus({preventScroll:true});root.querySelector('[data-v6-track="'+apx.trackSel+'"]')?.scrollIntoView({block:'nearest'});}},true);
- const prevExtras=_extrasFrameFn;_extrasFrameFn=function(dt){if(prevExtras)prevExtras(dt);const q=window.__apxPitSession;pitBtn.classList.toggle('hidden',!q||state!==ST.PLAYING);if(!q||state!==ST.PLAYING||pitLeaving)return;if(q.endRequested){pitBtn.classList.add('request');pitBtn.textContent='BOX SOLICITADO';}if(q.kind==='practice'&&q.timeLeft>0){q.timeLeft=Math.max(0,q.timeLeft-simulationDt);const b=$('qualiBanner');if(b)b.style.display='flex';$('qualiSess').textContent='TL';$('qualiTimer').textContent=Math.floor(q.timeLeft/60)+':'+String(Math.floor(q.timeLeft%60)).padStart(2,'0');$('qualiInfo').textContent='Treino livre';if(q.timeLeft===0)requestBox();}if(q.parked){pitLeaving=true;const b=$('qualiBanner');if(b)b.style.display='none';if(QUALI.active){if(q.kind==='quali')endQuali();else QUALI.active=false;}blackout(q.kind==='race'?'RESULTADO DA CORRIDA':'DE VOLTA AO PADDOCK','Sessão encerrada no box',()=>{if(q.kind==='race'){window.__apxPitSession=null;window.__apxV6RaceReturn=false;state=ST.FINISHED;showUI();}else{const grid=q.kind==='quali'?QUALI_NEXT_GRID:null;apxSnapshot(q.kind);toMenu();if(grid)QUALI_NEXT_GRID=grid;apxGo('results');}pitLeaving=false;});}};
+ const prevExtras=_extrasFrameFn;_extrasFrameFn=function(dt){if(prevExtras)prevExtras(dt);const q=window.__apxPitSession;pitBtn.classList.toggle('hidden',!q||q.kind==='quali'||state!==ST.PLAYING);if(!q||q.kind==='quali'||state!==ST.PLAYING||pitLeaving)return;if(q.endRequested){pitBtn.classList.add('request');pitBtn.textContent='BOX SOLICITADO';}if(q.kind==='practice'&&q.timeLeft>0){q.timeLeft=Math.max(0,q.timeLeft-simulationDt);const b=$('qualiBanner');if(b)b.style.display='flex';$('qualiSess').textContent='TL';$('qualiTimer').textContent=Math.floor(q.timeLeft/60)+':'+String(Math.floor(q.timeLeft%60)).padStart(2,'0');$('qualiInfo').textContent='Treino livre';if(q.timeLeft===0)requestBox();}if(q.parked){pitLeaving=true;const b=$('qualiBanner');if(b)b.style.display='none';if(QUALI.active)QUALI.active=false;blackout(q.kind==='race'?'RESULTADO DA CORRIDA':'DE VOLTA AO PADDOCK','Sessão encerrada no box',()=>{if(q.kind==='race'){window.__apxPitSession=null;window.__apxV6RaceReturn=false;state=ST.FINISHED;showUI();}else{const grid=q.kind==='quali'?QUALI_NEXT_GRID:null;apxSnapshot(q.kind);toMenu();if(grid)QUALI_NEXT_GRID=grid;apxGo('results');}pitLeaving=false;});}};
  // restart / menu cleanup, including old wrappers that call resetRace
- const prevMenu=toMenu;toMenu=function(){QUALI.active=false;const b=$('qualiBanner');if(b)b.style.display='none';pitBtn.classList.add('hidden');return prevMenu();};
+ const prevMenu=toMenu;toMenu=function(){QUALI.active=false;QUALI.phase='idle';raceMode='race';const b=$('qualiBanner');if(b)b.style.display='none';pitBtn.classList.add('hidden');return prevMenu();};
  document.addEventListener('click',e=>{if(state!==ST.PAUSED||!window.__apxPitSession)return;const b=e.target.closest('#btnMenu,#btnRestart');if(!b)return;e.preventDefault();e.stopImmediatePropagation();if(b.id==='btnMenu'){toMenu();return;}mode=window.__apxPitSession.kind;state=ST.TITLE;apxGo('garage');showUI();launch();},true);
  try{const resume=localStorage.getItem('apex_v6_resume');if(resume!==null){localStorage.removeItem('apex_v6_resume');if(+resume===TRACK_IDX)apx.screen='garage';}}catch(e){}
  apxSync();
