@@ -4,7 +4,7 @@ Histórico técnico verificado, extraído do conteúdo real do README e dos
 registros de cada versão (sem reconstrução ou invenção). Ordem cronológica,
 da mais antiga para a mais recente.
 
-> Cobre V10.1 até V12.12. Versões anteriores (fase V5.x–V9.x) não têm
+> Cobre V10.1 até V12.13. Versões anteriores (fase V5.x–V9.x) não têm
 > snapshot disponível neste repositório para verificação linha a linha —
 > ver `docs/VERSION_HISTORY.md` para o relato do autor sobre essa fase.
 
@@ -147,6 +147,28 @@ O servidor de multiplayer existente não faz parte deste pacote. O Dockerfile n�
 - Sincronização autoritativa de multiplayer, validação de replay e ranking, testes de colisões e de 60 FPS em hardware real.
 
 Não considerar uma versão pública final sem testar essas áreas. O código legado permanece por compatibilidade; não foi substituído integralmente.
+
+---
+
+# Apex Rush V12.13 — Multiplayer & Engine Foundation Alpha
+
+## Rede
+- Base: V12.12 Engineering Garage Alpha. Protocolo sobe para 12.13; servidor e os dois clientes precisam da mesma versão.
+- Setup fixo: 24 parâmetros equilibrados para ambos os pilotos, balanço de freio bloqueado em corrida. Setup livre: configuração individual validada no servidor e aplicada na largada, balanço de freio ainda ajustável no cockpit. Assistências, equipe e pneus não são equalizados pelo setup fixo. Setup local original é restaurado ao sair da sala.
+- Identificação: ID atribuído pelo servidor, nomes duplicados recebem sufixo diferenciador, cores de identificação na HUD. A pintura da equipe não é trocada por uma pintura de rede.
+- Classificação calculada pelo servidor a partir dos últimos snapshots — posição e distância relativa em metros, com número de revisão crescente para evitar dados obsoletos. Distância é aproximada, não intervalo de cronometragem preciso. O primeiro resultado reportado por cada cliente fica congelado; ordem final por tempo mais penalidade.
+- Física e detecção de chegada continuam locais; o servidor verifica formato e limites, não é anticheat.
+
+## Fundação de motor
+- `src/categories/formula.js` e `src/categories/registry.js`: parâmetros de física e compostos da categoria Fórmula extraídos para um módulo próprio, consumido pelo jogo. Nenhum coeficiente foi recalibrado.
+- `src/track/catalog.js`: os dez traçados oficiais e seus IDs extraídos para um módulo próprio, na mesma ordem e com as mesmas coordenadas de antes.
+- `server/race-config.json`: contrato único de parâmetros de setup e voltas por pista, consumido pelo cliente e pelo servidor.
+- `src/net/classification.js`: ordem de corrida e cálculo de distância da rede isolados em funções próprias, compartilhadas entre HUD e tela de resultado.
+
+## Testes
+- `npm test`: 34 scripts aprovados, incluindo o novo contrato de categoria/pista e a configuração compartilhada do servidor.
+- `python3 tests/online-server.py`: aprovado — setup fixo e livre, validação, identificação e resultado compartilhado com penalidade; tempo final imutável.
+- `npm run build`: bloqueado por ausência do Vite no ambiente; não é falha verificada do código.
 
 ---
 

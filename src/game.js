@@ -9413,7 +9413,7 @@ console.info('[Apex Rush V18] Driver Display do volante redesenhado e sincroniza
   panel.id = 'apxV20Diag';
   panel.setAttribute('aria-label', 'Monitor técnico Apex Rush');
   panel.innerHTML = `
-    <div class="v20d-head"><div class="v20d-title">APEX RUSH · V12.12</div><div class="v20d-actions"><button type="button" data-v20="copy">COPIAR</button><button type="button" data-v20="close">FECHAR</button></div></div>
+    <div class="v20d-head"><div class="v20d-title">APEX RUSH · V12.13</div><div class="v20d-actions"><button type="button" data-v20="copy">COPIAR</button><button type="button" data-v20="close">FECHAR</button></div></div>
     <div class="v20d-grid">
       <div class="v20d-card"><div class="v20d-label">FPS médio</div><div class="v20d-value" data-v20="fps">—</div><div class="v20d-sub" data-v20="low">5% low aprox. —</div></div>
       <div class="v20d-card"><div class="v20d-label">Frame time</div><div class="v20d-value" data-v20="frame">—</div><div class="v20d-sub" data-v20="avg">média —</div></div>
@@ -9460,7 +9460,7 @@ console.info('[Apex Rush V18] Driver Display do volante redesenhado e sincroniza
     const p95 = sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] : 0;
     const gl = renderer.getContext();
     const data = {
-      version: 'V12.12 Engineering Garage Alpha',
+      version: 'V12.13 Multiplayer & Engine Foundation Alpha',
       qualifying:{active:QUALI.active,phase:QUALI.phase,round:QUALI.session,timeLeft:QUALI.timeLeft,breakLeft:QUALI.breakLeft,eliminated:[...QUALI.eliminated],validTimes:{...QUALI.sess},playerLap:QUALI.active?QUALI.laps.get(player.name):null},
       setup:{tyreTuning:{...tyreSetupCache,measured:player.tyreSetupMeasured??null},...SETUP,bb:brakeBias,aeroAt216:aeroAtSpeed(SETUP,60),brakePressure:brakePressureFactor(SETUP),engineBrake:engineBrakeFactor(SETUP),differential:player.differentialMeasured??differentialFactors(SETUP,0,0,0,0,0),suspension:player.suspensionMeasured??suspensionFactors(suspensionCalibration(SETUP),0,0,0)},
       multiplayer:{category:CATEGORY.id,trackId:TRACK_IDS[TRACK_IDX],setupMode:apxNet.setupMode,classificationRevision:apxNet.classificationRevision,classification:apxNet.classification,phase:apxNet.phase,connected:apxNet.connected,players:apxNet.players.length,sent:apxNet.sent,received:apxNet.received,...apxNet.clock.report()},
@@ -10340,6 +10340,6 @@ function syncQualiEngineering(){if(!QUALI.active||QUALI.phase!=='break'||state!=
 window.__apxQualiEngineering=syncQualiEngineering;
 maintenance.every(syncQualiEngineering,500);
 qualiEngineering.addEventListener('click',e=>{const b=e.target.closest('[data-qengine]');if(!b||!canEditQualiEngineering())return;if(b.dataset.qengine==='preset'){const p=engineeringPreset($('arQualiPreset').value,'quali',weather);if(!p)return;applyEngineeringSetup(p.setup);$('arQualiStatus').textContent='Aplicado: '+p.label;}else if(b.dataset.qengine==='tyre'){const c=Number($('arQualiCompound').value);if(!Number.isInteger(c)||!TYRE[c])return;player.comp=tyreIdx=pitNextComp=c;player.wear=0;tireWear4.fill(0);tireTemp4.fill(65);player.tyreTemp=.35;player.stintLap=0;player.w55=player.w80=false;syncCompoundVisualsForRacer(player);cfgSave();$('arQualiStatus').textContent='Pneus novos: '+COMP_N[c];}});
-window.__APEX_RUSH_VERSION__='V12.12 Engineering Garage Alpha';
+window.__APEX_RUSH_VERSION__='V12.13 Multiplayer & Engine Foundation Alpha';
 resetRace();showUI();window.__apxModuleComplete=true;last=performance.now();requestAnimationFrame(frame);
 /*<END>*/

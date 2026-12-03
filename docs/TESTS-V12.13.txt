@@ -1,0 +1,61 @@
+
+> apex-rush@12.13.0-alpha.1 test
+> node tests/verify.mjs && node tests/engine.mjs && node tests/contact.mjs && node tests/track.mjs && node tests/ui.mjs && node tests/mfd.mjs && node tests/garage.mjs && node tests/season.mjs && node tests/polish.mjs && node tests/surface-audio.mjs && node tests/environment.mjs && node tests/venue.mjs && node tests/crew.mjs && node tests/pit-service.mjs && node tests/performance-profile.mjs && node tests/wheel-repair.mjs && node tests/cockpit-budget.mjs && node tests/rear-mirrors.mjs && node tests/structural-damage.mjs && node tests/resource-lifecycle.mjs && node tests/frame-budget.mjs && node tests/driver-dynamics.mjs && node tests/racecraft.mjs && node tests/circuit-budget.mjs && node tests/cockpit-detail.mjs && node tests/session-lifecycle.mjs && node tests/net-sync.mjs && node tests/setup-engine.mjs && node tests/differential.mjs && node tests/suspension-setup.mjs && node tests/qualifying.mjs && node tests/tyre-setup.mjs && node tests/engineering-garage.mjs && node tests/engine-category.mjs
+
+OK: 17 assets íntegros; sintaxe JS; sem base64; loops auxiliares integrados.
+OK: scheduler, cancelamento, isolamento de falha e retomada sem rajada.
+OK: acumulador 30/50/60/75/120/144/240 Hz, limite de catch-up, pausa e interpolação angular. Teste isolado, não é teste de condução completa.
+OK: clima seco, aviso antecipado, chuva progressiva, secagem com histerese, reinício.
+OK: curva térmica, contato plano/inclinado e histórico de benchmark (testes unitários).
+OK: terreno por setores sem costuras, alturas/índices preservados, texturas opacas determinísticas, benchmark por setor e contadores de janela.
+OK: torre reutiliza nós, atualiza dados, oculta linhas extras e descarta recursos.
+OK: MFD — conversão de pneus, níveis e perda estrutural, recomendações, categorias do rádio.
+OK: telas do paddock e garagem, contratos de ações, setup neutro, compostos e três sessões.
+OK: circuitos, dados selecionados, resultados por sessão, classificação sem tempo, penalidades, pontos e contratos das configurações.
+OK: LOD em dados de primitivas do GLB, teste de escala aproximada: 76128 -> 58285 triângulos. Não é uma medição em cena.
+OK: materiais PBR determinísticos, identidade de circuitos, agrupamento sem perda, LOD indexado e temporizador GPU assíncrono (mock).
+[Apex] PBR externo indisponível; usando mapas procedurais. Error: test
+    at TextureLoader.loadAsync (file:///tmp/ar13/Apex_Rush_V12_12_Engineering_Garage_Alpha/tests/surface-audio.mjs:14:87)
+    at file:///tmp/ar13/Apex_Rush_V12_12_Engineering_Garage_Alpha/src/track/material-assets.js:6:68
+    at Array.map (<anonymous>)
+    at loadSurfaceMaps (file:///tmp/ar13/Apex_Rush_V12_12_Engineering_Garage_Alpha/src/track/material-assets.js:6:31)
+    at file:///tmp/ar13/Apex_Rush_V12_12_Engineering_Garage_Alpha/tests/surface-audio.mjs:15:20
+OK: 17 novos arquivos, cores PBR, fallback e descarte, seleção de impacto, cooldown, limite de vozes e falha de áudio (mocks).
+OK: 6 novos assets, GLB íntegros, HDR 512x256, limite de vegetação, fallback, histerese e batches instanciados (mock).
+OK: 7 GLBs, hashes e buffers, alpha mask, perfis e escala uniforme.
+OK: 5 clips GLB; 265 canais, rig idêntico, quaternions, root motion bloqueado, fases de 3/7/12 s, fallback e troca de ação. Não é teste de render WebGL.
+OK: pit service 3/7/12s, wheel removal/installation (hub retained), wing replacement, interrupted pit, missing wing, unsupported fallback, 20 cleanup cycles (mock scene).
+OK: perfis A/B, restauração de mapas, fallback de sombras latched e janela de aquecimento.
+OK: GLB otimizado real, 332248 -> 167442 triângulos, coordenadas e índices válidos; reparo legado idempotente.
+OK: perfil integrado reversível, orçamento do LCD/LOD e pré-compilação assíncrona com restauração de visibilidade (mock).
+OK: UV dos retrovisores do GLB real, orçamento automático, alternância, 20 ciclos, restauração e descarte (render mock).
+OK: impactos frontal/traseiro simétricos, colisão lateral por eixo, DRS indisponível após perda, reparo, 1000 impactos isolados.
+OK: integração real das funções extraídas do game.js, danos, bloqueio DRS, efeito de grip e aviso de suspensão.
+OK: 20 ciclos de reparo e descarte de cabos; restauração de peças; recursos compartilhados preservados (mock).
+OK: histórico limitado dos 12 piores frames e geração do benchmark.
+OK: cadência sem rajadas, efeitos decorativos adaptativos, janela de traçado com costura circular e fade. Testes isolados.
+OK: função real da linha de referência, passagem pela largada, cor e modo desativado (mock).
+OK: curva de direção/inversa, limite de guinada, equilíbrio de frenagem, carga lateral por roda, cadência fixa 30–240 Hz (modelo de teste isolado), integração estática.
+OK: costura de volta, compromisso de faixa, terceiro carro, defesa única, lado a lado, SC, pit, chuva, retardatário, snapshot reutilizado e 10 mil casos sintéticos.
+OK: terreno sintético protegido, 22440 -> 7772 triângulos (65.4% no cenário totalmente distante); costuras, cobertura, limite vertical, restauração e LOD distante.
+OK: 5202 poses analíticas, ombros fixos, punhos no volante, materiais reversíveis e cache LCD; 167442 triângulos reais no GLB. Não é validação visual.
+OK: 100 resets, 200 callbacks antigos cancelados, 100 ciclos de materiais isolados, referências compartilhadas e integração estática do reset.
+OK: clock offset, RTT selection, interpolation, heading wrap, bounded extrapolation.
+OK: setup neutro, limites, asas independentes, pressão de freio e freio-motor.
+OK: 1260 neutral scenarios; bounded power/coast factors, symmetry, straight/reverse neutrality and integration contracts.
+OK: 360 neutral scenarios, bounded axle effects, symmetry, ride-height proxy, spring/damper effects and integration contracts.
+OK: outlap, track limits/pit invalidation, no false best, direction/distance/minimum time, chequered flag, 12→8→6, no-time drivers, stage-specific results, UI contracts.
+OK: actual qualifying controller (mock engine), invalid then valid lap, flag completion, both intervals, stage resets, 12-driver final grid.
+OK: tyre setup, neutral factors, save migration, individual pressures, axle geometry, 972 bounded scenarios.
+OK: 6 presets, 60 circuit/session/weather configurations, strict JSON, persistence, escaped UI, forecast reuse and read-only projection, qualifying edit guard.
+OK: Formula profile, stable track IDs, shared schema, online order and shared distance gaps.
+
+--- WebSocket ---
+OK: fixed setup, same classification, immutable first finish, penalties, unique names. HTTP, WebSocket, two independent rooms, invite codes, track mismatch, full room, clock ping, same start timestamp, validated snapshots, finish, cleanup.
+
+--- Build ---
+
+> apex-rush@12.13.0-alpha.1 build
+> vite build
+
+sh: 1: vite: not found
