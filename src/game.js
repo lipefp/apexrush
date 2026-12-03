@@ -9406,7 +9406,7 @@ console.info('[Apex Rush V18] Driver Display do volante redesenhado e sincroniza
   panel.id = 'apxV20Diag';
   panel.setAttribute('aria-label', 'Monitor técnico Apex Rush');
   panel.innerHTML = `
-    <div class="v20d-head"><div class="v20d-title">APEX RUSH · V12.10</div><div class="v20d-actions"><button type="button" data-v20="copy">COPIAR</button><button type="button" data-v20="close">FECHAR</button></div></div>
+    <div class="v20d-head"><div class="v20d-title">APEX RUSH · V12.11</div><div class="v20d-actions"><button type="button" data-v20="copy">COPIAR</button><button type="button" data-v20="close">FECHAR</button></div></div>
     <div class="v20d-grid">
       <div class="v20d-card"><div class="v20d-label">FPS médio</div><div class="v20d-value" data-v20="fps">—</div><div class="v20d-sub" data-v20="low">5% low aprox. —</div></div>
       <div class="v20d-card"><div class="v20d-label">Frame time</div><div class="v20d-value" data-v20="frame">—</div><div class="v20d-sub" data-v20="avg">média —</div></div>
@@ -9691,7 +9691,7 @@ function apxNetConnect(createRoom) {
     ws.addEventListener('open', () => {
       if(apxNet.ws!==ws)return;
       ws.send(JSON.stringify({type:'ping',sent:Date.now()}));
-      ws.send(JSON.stringify({ type: 'join',version:'12.10', create: !!createRoom, room, name: apxNet.name, track: TRACK_IDX, laps: LAPS,team:selectedTeam }));
+      ws.send(JSON.stringify({ type: 'join',version:'12.11', create: !!createRoom, room, name: apxNet.name, track: TRACK_IDX, laps: LAPS,team:selectedTeam }));
     });
     ws.addEventListener('message', ev => {
       if(apxNet.ws!==ws)return;
@@ -10318,6 +10318,6 @@ const mfd=createMfd(mfdRoot,{
  closeOther(){document.getElementById('v66PitCommands')?.classList.remove('open');}
 });
 const resetRaceBeforeMfd=resetRace;resetRace=function(...args){mfd.setOpen(false);window.__v66NextTyre=null;wheelSt.box=false;return resetRaceBeforeMfd(...args);};
-window.__APEX_RUSH_VERSION__='V12.10 Suspension Dynamics Alpha';
+window.__APEX_RUSH_VERSION__='V12.11 Tyre Setup Alpha';
 resetRace();showUI();window.__apxModuleComplete=true;last=performance.now();requestAnimationFrame(frame);
 /*<END>*/

@@ -4,7 +4,7 @@ Histórico técnico verificado, extraído do conteúdo real do README e dos
 registros de cada versão (sem reconstrução ou invenção). Ordem cronológica,
 da mais antiga para a mais recente.
 
-> Cobre V10.1 até V12.10. Versões anteriores (fase V5.x–V9.x) não têm
+> Cobre V10.1 até V12.11. Versões anteriores (fase V5.x–V9.x) não têm
 > snapshot disponível neste repositório para verificação linha a linha —
 > ver `docs/VERSION_HISTORY.md` para o relato do autor sobre essa fase.
 
@@ -147,6 +147,41 @@ O servidor de multiplayer existente não faz parte deste pacote. O Dockerfile n�
 - Sincronização autoritativa de multiplayer, validação de replay e ranking, testes de colisões e de 60 FPS em hardware real.
 
 Não considerar uma versão pública final sem testar essas áreas. O código legado permanece por compatibilidade; não foi substituído integralmente.
+
+---
+
+# Apex Rush V12.11 — Tyre Setup Alpha
+
+## Pneus
+- Base: V12.10.1 Qualificação. Produção continua em V12.7.
+- Quatro pressões frias independentes (`pfl`/`pfr`/`prl`/`prr`, 19–26 psi, passo 0,1). A pressão coletiva antiga passa a definir as quatro de uma vez; o valor exibido é a média arredondada. Saves antigos migram a pressão coletiva para as quatro, sem apagar o restante do setup.
+- Cambagem dianteira/traseira (`cf`/`cr`, -3,5 a -1,0°/-2,5 a -0,5°) e divergência/convergência (`tf`/`tr`, 0–0,20°/0–0,30°, passo 0,01°). Padrões: 22 psi, -2,5/-1,5°, 0,05/0,15°.
+- `src/physics/tyre-setup.js`: calibração relativa por roda (aderência, desgaste, temperatura, cambagem, divergência), cacheada na troca de setup. Fatores neutros exatamente 1, deslocamentos de temperatura neutros em 0. O comportamento antigo de pressão fora do padrão foi recalibrado de propósito.
+- Monitor de engenharia com seção retrátil de pneus (oito controles), persistida no `apex_cfg` existente. F10 informa a pressão fria separada dos multiplicadores de dano, calibração e fatores medidos.
+- Regras de Q1/Q2/Q3 e volta inválida mantidas da V12.10.1. Sem mudança em pistas, assets de render ou no controlador de classificação.
+- Servidor e cliente passam ao protocolo 12.11. Não misturar clientes/servidor com 12.10 ou 12.7.
+
+## Testes
+- `npm test`: 32 scripts aprovados, incluindo o controlador de classificação real com dependências simuladas e os novos testes de setup de pneus (972 combinações, fatores neutros, carga assimétrica, persistência de saves antigos).
+- `python3 tests/online-server.py` e `node --check src/game.js`: aprovados.
+- Modelo relativo de pista única, não dados reais de pneu nem solver de contato. Ajustes de geometria não giram as rodas renderizadas, a pressão não é simulada termodinamicamente e não há novo solver físico de suspensão. Indicadores da garagem são estimativas, não telemetria.
+
+---
+
+# Apex Rush V12.10.1 — Qualificação (regras e classificação)
+
+## Classificação
+- Base: V12.10 Suspension Dynamics Alpha. Produção continua em V12.7.
+- Classificação offline por tempo, sem penalidade em segundos por limites de pista: os quatro pneus fora da linha invalidam a volta em curso, assim como a entrada nos boxes. Voltas de saída, incompletas, em sentido inverso ou com tempo fisicamente impossível não são registradas.
+- Formato completo de 8/6/5 minutos (Q1/Q2/Q3), curto de 5/4/3 minutos e volta lançada com janela de 4 minutos. 12 → 8 → 6 pilotos; pilotos sem tempo válido ficam atrás dos que têm tempo, com desempate pela ordem inicial.
+- Na bandeirada, só voltas já abertas podem terminar, com limite adicional de 240 s; ninguém abre nova volta cronometrada.
+- Intervalos de 30 s e 20 s com retorno automático aos boxes, pausa da simulação e botão de adiantamento. Pilotos eliminados ficam no box e não participam da física de tráfego das etapas seguintes.
+- HUD identifica etapa, volta de saída, volta anulada e bandeirada. Resultados mostram tempos por etapa e diferença para a etapa final de cada piloto. F10 registra fase e tempos válidos.
+- Protocolo online preservado em 12.10: a mudança atua apenas na classificação offline.
+
+## Testes
+- `npm test`: 31 scripts aprovados; o teste de classificação cobre funções puras e o controlador extraído do código real com dependências simuladas. Teste HTTP/WebSocket com clientes reais aprovado.
+- Retorno automático aos boxes é uma aproximação, não simulação de todas as voltas de retorno. Validação de voltas do treino livre ainda não foi migrada para o novo controlador.
 
 ---
 
