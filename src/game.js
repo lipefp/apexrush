@@ -1914,8 +1914,17 @@ function raceControlIsMitigatedExit(r, speed) {
   return !!(Number(r.hitCd) > 0.06 || Number(r.err) > 0.05 ||
     (speed > 12 && lateral > 5.2) || (speed > 16 && yaw > 0.92));
 }
-function raceControlUpdateRacer(r, fullyOutside, dt, isPlayer = false) {
+function raceControlUpdateRacer(r, fullyOutside, dt, isPlayer = false, onPitLane=false) {
   if (!r) return;
+  if (QUALI.active) {
+    r._trackExitEvent=null;
+    if(QUALI.phase==='run'||QUALI.phase==='flag'){
+      if(onPitLane||r.pitting||r.pitT>0) qualiInvalidate(r,'PIT LANE');
+      else if(fullyOutside) qualiInvalidate(r,'LIMITES DE PISTA');
+    }
+    return;
+  }
+  if (raceMode==='practice') {r._trackExitEvent=null;return;}
   const eligible = started && state === ST.PLAYING && !r.finished && !(r.pitT > 0) && !(r.pitting || r.inBox || r.inLim);
   if (!eligible) { r._trackExitEvent = null; return; }
   const stepDt = Math.max(0, Math.min(0.05, Number(dt) || 0));
@@ -2571,15 +2580,15 @@ function renderLeaderboard() {
   });
   el.innerHTML = h + '</table>';
 }
-function crossLine() {
+function crossLine(onLane=false) {
   const p = player;
+  if(QUALI.active){qualiCross(p,onLane,p.v>0);return;}
   // Safety Car + Qualifying: hooks injetados pelas features extras
   if (window._onCrossLine) window._onCrossLine();
   if (p.lap === 0) { p.lap = 1; if (window.__apxPitSession) lapStart = raceTime; return; }          // primeira passagem logo após a largada
   const lt = raceTime - lapStart; lapStart = raceTime;
   const prev = bestLap;
   if (lt < bestLap) { bestLap = lt; if (isFinite(prev)) { pbT = 2.5; $('cBest').classList.add('pb'); radio('Boa volta! Melhor volta pessoal.', 'pb', 5); } }
-  if (QUALI.active) { if(!p.inLim && !QUALI.eliminated.has(p.name))recordQualiLap(p, lt); p.lap++; showMsg('Volta ' + fmtTime(lt), 2.4); return; }
   if (window.__apxPitSession) { p.lap++; showMsg('VOLTA ' + fmtTime(lt), 2.4); return; }
   if (p.lap >= LAPS) { finishRace(); return; }
   p.lap++;
@@ -2879,9 +2888,12 @@ function stepPlayer(dt, thr, brk, steerIn, hb, ersReq) {
   // voltas: só conta ao cruzar a linha depois de passar por todos os setores em ordem
   if (!p.finished) {
     const sec = Math.min(NSEC - 1, Math.floor(s / L * NSEC));
-    if (sec === (p.cp + 1) % NSEC) {
+    if (sec === (p.cp + 1) % NSEC && (!QUALI.active || p.v>0)) {
       // Registrar tempo do setor que acabou de ser concluído
-      if (started && p.lap > 0 && secStart > 0) {
+      if(QUALI.active){
+        const ql=QUALI.laps.get(p.name);
+        if(ql&&ql.start!==null&&secStart>0&&!ql.invalid)ql.sectors[p.cp]=raceTime-secStart;
+      } else if (started && p.lap > 0 && secStart > 0) {
         const st = raceTime - secStart;
         const prevSec = p.cp; // setor que acabou
         lastSecIdx = prevSec;
@@ -2895,7 +2907,7 @@ function stepPlayer(dt, thr, brk, steerIn, hb, ersReq) {
         lastSecClass = isFastest ? 'sec-fast' : isPB ? 'sec-pb' : 'sec-slow';
       }
       secStart = raceTime;
-      p.cp = sec; if (sec === 0) crossLine();
+      p.cp = sec; if (sec === 0) crossLine(onLane);
     }
   }
   // box: parar no box da sua equipe, dentro do pitlane, faz o pit stop de 3 s
@@ -3106,16 +3118,18 @@ function stepAI(a, dt) {
   }
   a.dist += a.v * dt;
   const session=window.__apxPitSession;
-  if(session && session.kind!=='race') {
+  if(QUALI.active) { /* timing is recorded after position/track-limit checks in simulate */ }
+  else if(session && session.kind!=='race') {
     const lap=Math.floor(a.dist/L);
     if(a.pitting) a._v66LapStart=null;
-    if(lap>a._v66LapIndex){ if(a._v66LapStart!=null && !a.pitting){const lt=clock-a._v66LapStart;a._v66Best=Math.min(a._v66Best??Infinity,lt);if(QUALI.active&&!QUALI.eliminated.has(a.name)) recordQualiLap(a,lt);}a._v66LapStart=a.pitting?null:clock;a._v66LapIndex=lap; }
+    if(lap>a._v66LapIndex){ if(a._v66LapStart!=null && !a.pitting){const lt=clock-a._v66LapStart;a._v66Best=Math.min(a._v66Best??Infinity,lt);}a._v66LapStart=a.pitting?null:clock;a._v66LapIndex=lap; }
   } else if (!a.finished && a.dist >= LAPS * L) { a.finished = true; a.finishTime = clock; a.drs = false; }
 }
 
 function separateAIs() {
   for (let m = 0; m < ais.length; m++) for (let n = m + 1; n < ais.length; n++) {
     const a = ais[m], b = ais[n];
+    if(QUALI.active&&(QUALI.eliminated.has(a.name)||QUALI.eliminated.has(b.name)))continue;
     let gap = trackGap(a.dist,b.dist,L);
     if (Math.abs(gap) >= 4.8) continue;
     const dl = b.lat - a.lat;
@@ -3264,10 +3278,10 @@ function simulate(dt) {
       stepPlayer(h, inputGas, inputBrake, stIn, keys.hb, keys.ers || wheelSt.boost);
     }
     drsStep(p, Math.hypot(p.vx, p.vz));
-    snapshotTraffic(racers,trafficSnapshot);
+    snapshotTraffic(QUALI.active?racers.filter(r=>!QUALI.eliminated.has(r.name)):racers,trafficSnapshot);
     for (const a of ais) stepAI(a, h);
     separateAIs();
-    for (const a of ais) { placeAI(a); raceControlUpdateRacer(a, !a.pitting && raceControlCarFullyOutside(a, a.i), h, false); drsStep(a, a.v); if (a.drsZone && a.drsElig && !a.finished) a.drs = true; }
+    for (const a of ais) { if(QUALI.active&&QUALI.eliminated.has(a.name))continue; placeAI(a); raceControlUpdateRacer(a, !a.pitting && raceControlCarFullyOutside(a, a.i), h, false); if(QUALI.active)qualiAIProgress(a); drsStep(a, a.v); if (a.drsZone && a.drsElig && !a.finished) a.drs = true; }
     for (const a of ais) collidePlayerAI(a);
   }
   for (const a of ais) if (a.brakeT > 0) a.brakeT -= dt;
@@ -9813,6 +9827,7 @@ function apxRaceControlUpdateHud() {
   const penalty = Math.max(0, Number(player.timePenalty) || 0);
   const limits = document.getElementById('apxRCLimits');
   const penaltyEl = document.getElementById('apxRCPenalty');
+  if(QUALI.active){const ql=QUALI.laps.get(player.name);if(limits)limits.textContent=ql?.invalid?'INVÁLIDA':ql?.start!=null?'VÁLIDA':'OUT LAP';if(penaltyEl)penaltyEl.textContent=ql?.invalid?'ANULADA':'—';hud.classList.toggle('warning',!!ql?.invalid);hud.classList.remove('penalized');return;}
   if (limits) limits.textContent = warnings + 'x';
   if (penaltyEl) penaltyEl.textContent = '+' + penalty.toFixed(1) + 's';
   hud.classList.toggle('warning', warnings > 0 && penalty <= 0);
