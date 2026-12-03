@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {CATEGORY,CATEGORIES,getCategory} from '../src/categories/registry.js';
+import {TRACKS,TRACK_IDS} from '../src/track/catalog.js';
+import {SETUP_SCHEMA} from '../src/physics/setup-engine.js';
+import {onlineOrder,onlineGap} from '../src/net/classification.js';
+assert.equal(CATEGORY.id,'formula');assert.equal(CATEGORY.model,'f26');assert.equal(CATEGORY.physics.VMAX,88);assert.equal(CATEGORY.physics.BRAKE,38);assert.equal(CATEGORY.tyres.length,5);assert.deepEqual(Object.keys(CATEGORIES),['formula']);assert.throws(()=>getCategory('gt3'));
+assert.equal(TRACKS.length,10);assert.equal(new Set(TRACK_IDS).size,10);assert(TRACKS.every(t=>t.ctrl.length>10));
+assert.deepEqual(JSON.parse(fs.readFileSync('server/race-config.json','utf8')),{setup:SETUP_SCHEMA,tracks:TRACKS.map((t,i)=>({id:TRACK_IDS[i],laps:t.laps||5}))});
+const a={id:'a'},b={id:'b'},rows=[{id:'b',position:1,gapMeters:0},{id:'a',position:2,gapMeters:32.4}];assert.deepEqual(onlineOrder([a,b],rows,r=>r.id),[b,a]);assert.deepEqual(onlineOrder([b,a],rows,r=>r.id),[b,a]);assert.equal(onlineGap(rows,'a'),'+32 m');assert.equal(onlineGap(rows,'b'),'LÍDER');assert.equal(onlineGap([{...rows[0],finished:true}],'b'),'FIM');
+console.log('OK: Formula profile, stable track IDs, shared schema, online order and shared distance gaps.');
