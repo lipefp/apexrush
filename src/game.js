@@ -4721,11 +4721,14 @@ const ENGINE_MAP = [
 
 
 // ---------------------------------------------------------------- GARAGEM (setup do carro do jogador)
-const SETUP = normalizeSetup(); // brakeBias remains the live cockpit brake balance
+const SETUP = normalizeSetup();
+let tyreSetupCache=tyreSetupCalibration(SETUP);
+let setupTopCache=topSpeedFactor(SETUP)*tyreSetupFactors(tyreSetupCache,0,0).drag;
+function refreshTyreSetup(){tyreSetupCache=tyreSetupCalibration(SETUP);setupTopCache=topSpeedFactor(SETUP)*tyreSetupFactors(tyreSetupCache,0,0).drag;} // brakeBias remains the live cockpit brake balance
 function setupAeroN() { return (SETUP.fw + SETUP.rw) / 12; }   // 1.0 = setup médio
-function setupGrip()  { return aeroAtSpeed(SETUP,60).mean * pressureGrip(SETUP); }
-function setupTop()   { return topSpeedFactor(SETUP); }
-function setupWear()  { return wearFactor(SETUP); }
+function setupGrip()  { const t=tyreSetupFactors(tyreSetupCache,60,1); return aeroAtSpeed(SETUP,60).mean * (t.front+t.rear)*.5; }
+function setupTop()   { return setupTopCache; }
+function setupWear()  { return (tyreWearAt(tyreSetupCache,0)+tyreWearAt(tyreSetupCache,1)+tyreWearAt(tyreSetupCache,2)+tyreWearAt(tyreSetupCache,3))*.25; }
 function garageRefresh() {
   const aeroN = setupAeroN(), df = Math.round(40 + (SETUP.fw + SETUP.rw) * 2.6);
   const vTop = Math.round(VMAX * 3.6 * setupTop()), wear = Math.round(TYRE[tyreIdx].rate * 100 * setupWear());
@@ -7864,7 +7867,7 @@ const CAR_N = { f26: 'F1 2026', f1: 'F1 clássico', apex: 'Apex Rush', mclaren: 
 function cfgSave() {
   try {
     localStorage.setItem('apex_cfg', JSON.stringify({ team: selectedTeam, comp: tyreIdx, cam: camMode, diff: diffIdx, q: (perfAuto ? 2 : quality), wx: wet ? 1 : 0,
-      car: CAR_MODEL, v: 2, fw: SETUP.fw, rw: SETUP.rw, tp: SETUP.tp, bp: SETUP.bp, eb: SETUP.eb, dp: SETUP.dp, dc: SETUP.dc, sf: SETUP.sf, sr: SETUP.sr, af: SETUP.af, ar: SETUP.ar, hf: SETUP.hf, hr: SETUP.hr, sc: SETUP.sc, se: SETUP.se, bb: brakeBias, abs: wheelSt.abs, tc: wheelSt.tc, mute: audio.muted }));
+      car: CAR_MODEL, v: 3, ...SETUP, bb: brakeBias, abs: wheelSt.abs, tc: wheelSt.tc, mute: audio.muted }));
   } catch (e) {}
 }
 function cfgLoad() {
@@ -7877,7 +7880,7 @@ function cfgLoad() {
   if (c.q != null) setQuality(c.q);
   if (c.wx) applyWeather(true);
   CAR_MODEL='f26'; // V6.7: only the modular model, independent of old saves   // configs antigas não forçam o carro velho
-  ['fw', 'rw', 'tp', 'bp', 'eb', 'dp', 'dc', 'sf', 'sr', 'af', 'ar', 'hf', 'hr', 'sc', 'se'].forEach(k => { SETUP[k] = setupValue(k,c[k]); });
+  Object.assign(SETUP,normalizeSetup(c)); refreshTyreSetup();
   brakeBias = setupValue('bb',c.bb);
   if (c.abs != null) wheelSt.abs = c.abs;
   if (c.tc != null) wheelSt.tc = c.tc;
