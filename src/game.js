@@ -1,3 +1,4 @@
+import {differentialFactors} from './physics/differential.js';
 import {SETUP_SCHEMA,setupValue,normalizeSetup,aeroAtSpeed,pressureGrip,topSpeedFactor,wearFactor,brakePressureFactor,engineBrakeFactor} from "./physics/setup-engine.js";
 import {clockSync,interpolatePose} from "./net/sync.js";
 import {createSessionLifecycle,resetDriverSession} from "./core/session-lifecycle.js";
@@ -2659,6 +2660,8 @@ function stepPlayer(dt, thr, brk, steerIn, hb, ersReq) {
   const [frontTempGrip,rearTempGrip] = axleThermalGrip(tireTemp4,p.comp);
   const meanTempGrip=(frontTempGrip+rearTempGrip)*.5;
   const aero = aeroAtSpeed(SETUP,sp);
+  const differential = differentialFactors(SETUP,sp,throttle,brake,steerIn,p.drivingLoad.lateralG,vf<0);
+  p.differentialMeasured=differential;
   const baseGrip = (G0 + G1 * sp) * gripMul(p,meanTempGrip) * pressureGrip(SETUP) * aero.mean * (p.offroad ? 0.55 : 1);
   // Transferência de carga e limite combinado: acelerar/frear também consome parte
   // da capacidade do pneu que poderia ser usada para contornar a curva.
@@ -2686,7 +2689,7 @@ function stepPlayer(dt, thr, brk, steerIn, hb, ersReq) {
   const steeringLoad = clamp((Math.abs(steerIn) - 0.12) / 0.78, 0, 1);
   const cornerSpeed = clamp(sp / 22, 0.25, 1);
   gripFront *= 1 - 0.12 * earlyThrottle * steeringLoad * cornerSpeed;
-  gripFront *= mech.front; gripRear *= mech.rear;
+  gripFront *= mech.front; gripRear *= mech.rear * differential.rearGrip;
   const grip = gripFront;
   p.gripFrontMeasured=gripFront; p.gripRearMeasured=gripRear;
   // DIREÇÃO (estilo F1 no teclado): ângulo limitado ao ponto de aderência máxima, guinada com inércia,
@@ -2695,7 +2698,7 @@ function stepPlayer(dt, thr, brk, steerIn, hb, ersReq) {
   // freando a frente carrega e o carro entra melhor; acelerando forte no meio da curva ele sai de frente
   const trailBrakeEntry = brake > 0.1 && sp > 15 ? 0.06 * clamp(brake, 0, 1) : 0;
   const powerUndersteer = 0.035 * earlyThrottle * steeringLoad * cornerSpeed;
-  const load = 1 + trailBrakeEntry - powerUndersteer;
+  const load = (1 + trailBrakeEntry - powerUndersteer) * differential.yaw;
   const rDes = yawTarget(p.steer,sp,grip,RMIN,load,vf<0);
   const tau = 0.05 + 0.11 * hs;                                                    // inércia de giro: maior em alta
   p.yawR = (p.yawR || 0) + (rDes - (p.yawR || 0)) * Math.min(1, dt / tau);
@@ -2731,7 +2734,7 @@ function stepPlayer(dt, thr, brk, steerIn, hb, ersReq) {
     : 0;
   const driveThrottle = throttle * (1 - tcCut);
 
-  if (driveThrottle > 0.001) vf += accE * driveThrottle * launchFactor * Math.max(0, 1 - vf / vmaxE) * (vf < 0 ? 2 : 1) * dt;
+  if (driveThrottle > 0.001) vf += accE * driveThrottle * differential.drive * launchFactor * Math.max(0, 1 - vf / vmaxE) * (vf < 0 ? 2 : 1) * dt;
   if (brake > 0.001) {
     if (vf > 0.8) {
       const brakeFade = clamp(1 - Math.max(0, (brakeTemp || 0) - 850) * 0.0008, 0.88, 1);

@@ -3,7 +3,8 @@
 export const SETUP_SCHEMA = Object.freeze({
   fw:Object.freeze({min:1,max:11,default:6}), rw:Object.freeze({min:1,max:11,default:6}),
   tp:Object.freeze({min:19,max:26,default:22}), bb:Object.freeze({min:45,max:60,default:56}),
-  bp:Object.freeze({min:70,max:100,default:100}), eb:Object.freeze({min:1,max:10,default:5})
+  bp:Object.freeze({min:70,max:100,default:100}), eb:Object.freeze({min:1,max:10,default:5}),
+  dp:Object.freeze({min:10,max:100,default:50}), dc:Object.freeze({min:10,max:100,default:40})
 });
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 export function setupValue(key,value){
